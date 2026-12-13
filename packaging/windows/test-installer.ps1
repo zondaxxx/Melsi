@@ -121,8 +121,6 @@ try {
         throw 'Clean installation did not create the app and uninstaller.'
     }
     if (@(Get-CimInstance Win32_Process -Filter "Name = 'melsi.exe' OR Name = 'melsi-core.exe' OR Name = 'xray.exe'").Count -ne 0) {
-    throw 'A Melsi process already exists; refusing to interfere with it.'
-}
         throw 'Silent installation unexpectedly launched Melsi.'
     }
     Write-Host 'PASS: clean silent installation does not launch Melsi'
