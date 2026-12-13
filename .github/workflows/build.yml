@@ -472,6 +472,17 @@ jobs:
 
       - uses: ./.github/actions/setup-go
 
+      - name: Ensure unzip
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            if [ -x "/c/Program Files/Git/usr/bin/unzip.exe" ]; then
+              echo 'C:\Program Files\Git\usr\bin' >> "$GITHUB_PATH"
+            else
+              choco install unzip -y --no-progress
+              echo 'C:\ProgramData\chocolatey\bin' >> "$GITHUB_PATH"
+            fi
+          fi
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
