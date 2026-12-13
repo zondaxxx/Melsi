@@ -277,4 +277,19 @@ void main() {
     expect(f.commands.byId('vpn.reconnect'), isNull);
     await shutdownApp(tester, state, features: f);
   });
+
+  testWidgets('favourited server appears once when searching the palette', (tester) async {
+    stubPlatformChannels(tester);
+    final (state, f) = await bootApp(tester, size: _wide);
+    await state.importText(kSampleVless);
+    state.toggleFavourite(state.nodes.single.id);
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await _ctrlK(tester);
+    await _type(tester, 'nether');
+    expect(_inPaletteContaining('Netherlands'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    await shutdownApp(tester, state, features: f);
+  });
 }

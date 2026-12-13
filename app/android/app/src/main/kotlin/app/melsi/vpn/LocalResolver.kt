@@ -11,6 +11,7 @@ import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -109,11 +110,12 @@ object LocalResolver : LocalDNSTransport {
         start: (CancellationSignal, (Exception?) -> Unit) -> Unit,
     ) {
         val latch = CountDownLatch(1)
+        val finished = AtomicBoolean(false)
         val failure = AtomicReference<Exception?>(null)
         val signal = CancellationSignal()
         val done: (Exception?) -> Unit = { e ->
-            if (latch.count > 0L) {
-                failure.compareAndSet(null, e)
+            if (finished.compareAndSet(false, true)) {
+                failure.set(e)
                 latch.countDown()
             }
         }

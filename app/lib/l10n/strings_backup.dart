@@ -50,7 +50,7 @@ const StringTable kBackupStrings = StringTable(
     'backup.saveHint': 'Subscriptions, servers, routes, settings',
     'backup.restore': 'Restore from file',
     'backup.restoreTitle': 'Restore',
-    'backup.summary': '{subs} subscriptions · {nodes} servers · {favs} favourites',
+    'backup.summary': '{subs} subscriptions · {nodes} servers · {favs} favorites',
     'backup.replace': 'Replace',
     'backup.merge': 'Merge',
     'backup.replaceWarn': 'Current data will be deleted',

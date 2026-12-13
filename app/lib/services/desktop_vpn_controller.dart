@@ -835,7 +835,9 @@ class DesktopVpnController extends VpnController {
     try {
       final pid = int.tryParse(
           (await File(await _path('melsi-core.pid')).readAsString()).trim());
-      if (pid == null) return;
+      if (pid == null || pid <= 0) return;
+      final core = _coreLocator() ?? (Platform.isWindows ? 'melsi-core.exe' : 'melsi-core');
+      if (await _processProbe(pid, core) != true) return;
       if (Platform.isWindows) {
         await Process.run('taskkill', ['/PID', '$pid', '/F']);
       } else if (!_elevated) {

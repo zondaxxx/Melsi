@@ -149,37 +149,63 @@ func (out *Outbound) resolve(ctx context.Context, host string, server bool) (net
 	return addresses[0], nil
 }
 
+func preserveSNI(proxy map[string]any, host string) {
+	proxyType, _ := proxy["type"].(string)
+	switch proxyType {
+	case "trojan", "hysteria2", "http", "tuic", "anytls":
+		if existing, _ := proxy["sni"].(string); existing == "" {
+			proxy["sni"] = host
+		}
+	case "vmess", "vless":
+		if existing, _ := proxy["servername"].(string); existing == "" {
+			if tlsEnabled, _ := proxy["tls"].(bool); tlsEnabled {
+				proxy["servername"] = host
+			}
+		}
+	}
+}
+
 func (out *Outbound) getProxy(ctx context.Context) (MC.Proxy, error) {
 	out.mu.Lock()
-	defer out.mu.Unlock()
 	if out.closed {
+		out.mu.Unlock()
 		return nil, os.ErrClosed
 	}
 	if out.proxy != nil {
-		return out.proxy, nil
+		proxy := out.proxy
+		out.mu.Unlock()
+		return proxy, nil
 	}
+	out.mu.Unlock()
+
 	encoded, _ := json.Marshal(out.options)
 	var mapping map[string]any
 	_ = json.Unmarshal(encoded, &mapping)
-	resolveServer := func(proxy map[string]any) error {
+	resolveServer := func(proxy map[string]any, keepSNI bool) error {
 		host, _ := proxy["server"].(string)
 		if host == "" {
+			return nil
+		}
+		if _, err := netip.ParseAddr(host); err == nil {
 			return nil
 		}
 		address, err := out.resolve(ctx, host, true)
 		if err != nil {
 			return err
 		}
+		if keepSNI {
+			preserveSNI(proxy, host)
+		}
 		proxy["server"] = address.String()
 		return nil
 	}
-	if err := resolveServer(mapping); err != nil {
+	if err := resolveServer(mapping, true); err != nil {
 		return nil, err
 	}
 	if peers, ok := mapping["peers"].([]any); ok {
 		for _, value := range peers {
 			if peer, ok := value.(map[string]any); ok {
-				if err := resolveServer(peer); err != nil {
+				if err := resolveServer(peer, false); err != nil {
 					return nil, err
 				}
 			}
@@ -188,6 +214,17 @@ func (out *Outbound) getProxy(ctx context.Context) (MC.Proxy, error) {
 	proxy, err := meta.ParseProxy(mapping, meta.WithDialerForAPI(out.dialer))
 	if err != nil {
 		return nil, err
+	}
+
+	out.mu.Lock()
+	defer out.mu.Unlock()
+	if out.closed {
+		_ = proxy.Close()
+		return nil, os.ErrClosed
+	}
+	if out.proxy != nil {
+		_ = proxy.Close()
+		return out.proxy, nil
 	}
 	out.proxy = proxy
 	return proxy, nil

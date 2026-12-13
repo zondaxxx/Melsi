@@ -101,10 +101,12 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('home-node-panel')));
     await settle(tester);
-    expect(find.text('Выбор сервера'), findsOneWidget);
-    expect(find.text('НЕДАВНИЕ'), findsOneWidget);
-    expect(find.text('ИЗБРАННОЕ'), findsOneWidget);
-    expect(find.text('ЛУЧШИЙ ПО СТРАНЕ'), findsOneWidget);
+    final switcher = find.byType(BottomSheet);
+    expect(switcher, findsOneWidget);
+    expect(find.descendant(of: switcher, matching: find.text('Выбор сервера')), findsOneWidget);
+    expect(find.descendant(of: switcher, matching: find.text('НЕДАВНИЕ')), findsOneWidget);
+    expect(find.descendant(of: switcher, matching: find.text('ИЗБРАННОЕ')), findsOneWidget);
+    expect(find.descendant(of: switcher, matching: find.text('ЛУЧШИЙ ПО СТРАНЕ')), findsOneWidget);
     expect(find.byType(SwitcherNodeRow), findsNWidgets(2), reason: 'one recent, one favourite');
     final chips = tester.widgetList<CountryChip>(find.byType(CountryChip)).toList();
     expect(chips.map((c) => c.countryCode), ['DE', 'FI', 'NL'], reason: 'fastest first');

@@ -15,6 +15,10 @@ volname="Melsi"
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
 
+stage=""
+plain=""
+trap 'rm -rf "${stage:-}" "${plain:-}"' EXIT
+
 if command -v create-dmg >/dev/null 2>&1; then
   args=(
     --volname "$volname"
@@ -31,7 +35,6 @@ if command -v create-dmg >/dev/null 2>&1; then
   [[ -f "$here/dmg-background.png" ]] && args+=(--background "$here/dmg-background.png")
 
   stage="$(mktemp -d)"
-  trap 'rm -rf "$stage"' EXIT
   ditto "$app" "$stage/$name"
   # create-dmg drives Finder via AppleScript; on headless CI that can time
   # out, so retry once with --skip-jenkins (no window styling) before giving up.
@@ -48,5 +51,4 @@ plain="$(mktemp -d)"
 ditto "$app" "$plain/$name"
 ln -s /Applications "$plain/Applications"
 hdiutil create -volname "$volname" -srcfolder "$plain" -ov -format UDZO -fs HFS+ "$out"
-rm -rf "$plain"
 echo "$out"

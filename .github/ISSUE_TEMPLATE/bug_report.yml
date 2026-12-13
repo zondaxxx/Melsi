@@ -11,7 +11,7 @@ body:
     attributes:
       label: Версия Melsi
       description: Настройки → О программе
-      placeholder: 1.1.0-beta.1
+      placeholder: 1.1.9
     validations:
       required: true
   - type: dropdown

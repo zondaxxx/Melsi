@@ -28,13 +28,13 @@ const StringTable kFavoritesStrings = StringTable(
   },
   en: <String, String>{
     // favourites
-    'fav.title': 'Favourites',
-    'fav.add': 'Add to favourites',
-    'fav.remove': 'Remove from favourites',
+    'fav.title': 'Favorites',
+    'fav.add': 'Add to favorites',
+    'fav.remove': 'Remove from favorites',
     'fav.recent': 'Recent',
     'fav.best': 'Best per country',
     'fav.toggleCmd': 'Pin / unpin current server',
-    'fav.pickCmd': 'Favourite server',
+    'fav.pickCmd': 'Favorite server',
     // clipboard
     'clip.link': 'A server link is on the clipboard',
     'clip.sub': 'A subscription is on the clipboard ({host})',

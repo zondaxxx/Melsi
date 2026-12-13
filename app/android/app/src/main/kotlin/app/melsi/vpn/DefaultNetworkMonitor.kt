@@ -76,7 +76,13 @@ object DefaultNetworkMonitor {
                 Log.e(TAG, "register network callback", e)
             }
         }
-        if (defaultNetwork == null) defaultNetwork = cm.activeNetwork
+        if (defaultNetwork == null) {
+            val active = cm.activeNetwork
+            val caps = active?.let { runCatching { cm.getNetworkCapabilities(it) }.getOrNull() }
+            if (active != null && caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) {
+                defaultNetwork = active
+            }
+        }
     }
 
     @Synchronized

@@ -42,10 +42,27 @@ SING_BOX_VERSION="$(go list -m -f '{{.Version}}' github.com/sagernet/sing-box | 
 GOBIN_DIR="$(go env GOPATH)/bin"
 export PATH="$GOBIN_DIR:$PATH"
 
+retry() {
+  local attempts=(5 15)
+  local n=1
+  while true; do
+    if "$@"; then
+      return 0
+    fi
+    if [ "$n" -gt "${#attempts[@]}" ]; then
+      return 1
+    fi
+    local delay="${attempts[$((n - 1))]}"
+    echo "warning: command failed (attempt $n), retrying in ${delay}s: $*" >&2
+    sleep "$delay"
+    n=$((n + 1))
+  done
+}
+
 echo ">> installing gomobile/gobind ${GOMOBILE_VERSION}"
-go install "github.com/sagernet/gomobile/cmd/gomobile@${GOMOBILE_VERSION}"
-go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"
-go mod download
+retry go install "github.com/sagernet/gomobile/cmd/gomobile@${GOMOBILE_VERSION}"
+retry go install "github.com/sagernet/gomobile/cmd/gobind@${GOMOBILE_VERSION}"
+retry go mod download
 
 MELSI_MOBILE_SOURCE="$(go run ./tools/prepare-mobile)"
 cd "$MELSI_MOBILE_SOURCE"

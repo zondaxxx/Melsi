@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../state/app_scope.dart';
 import '../../state/features.dart';
+import 'chain_picker.dart';
 
 /// Id of the toggle command (see [registerChainCommands]).
 const String kChainToggleCommand = 'chain.toggle';
@@ -24,7 +25,17 @@ void registerChainCommands(Features f) {
     isOn: () => f.app.chain.enabled,
     run: (context) async {
       final app = context.appRead;
-      app.updateChain((c) => c.enabled = !c.enabled);
+      var enabled = false;
+      app.updateChain((c) {
+        c.enabled = !c.enabled;
+        enabled = c.enabled;
+      });
+      if (enabled &&
+          app.chain.entryNodeId == null &&
+          context.mounted &&
+          Navigator.maybeOf(context) != null) {
+        await showChainPicker(context);
+      }
     },
   ));
 }

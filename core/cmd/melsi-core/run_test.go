@@ -59,18 +59,29 @@ func TestRedirectLogsReportsFileError(t *testing.T) {
 }
 
 func TestRunLogsStartupFailureWithoutConsole(t *testing.T) {
-	for _, kind := range []string{"missing", "invalid"} {
+	for _, kind := range []string{"missing", "invalid", "missing-engine", "invalid-engine"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "engine.json"), []byte(`{}`), 0o600); err != nil {
-				t.Fatal(err)
+			if kind != "missing-engine" {
+				engineJSON := `{}`
+				if kind == "invalid-engine" {
+					engineJSON = `{`
+				}
+				if err := os.WriteFile(filepath.Join(dir, "engine.json"), []byte(engineJSON), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			want := "read config:"
-			if kind == "invalid" {
+			switch kind {
+			case "invalid":
 				if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				want = "decode config "
+			case "missing-engine":
+				want = "read engine config:"
+			case "invalid-engine":
+				want = "decode engine config:"
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()

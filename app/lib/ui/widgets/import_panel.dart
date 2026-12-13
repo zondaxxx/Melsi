@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/app_scope.dart';
+import '../../state/app_state.dart' show NoticeKind;
 import '../screens/qr_scan_screen.dart';
 import '../theme/theme.dart';
 import 'common.dart';
@@ -52,10 +53,14 @@ class _ImportPanelState extends State<ImportPanel> {
   Future<void> _import(String text, {String? name}) async {
     if (text.trim().isEmpty) return;
     setState(() => _busy = true);
-    final n = await context.appRead.importText(text,
-        name: (name ?? _name.text).trim().isEmpty ? null : (name ?? _name.text).trim());
+    var n = 0;
+    try {
+      n = await context.appRead.importText(text,
+          name: (name ?? _name.text).trim().isEmpty ? null : (name ?? _name.text).trim());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     if (!mounted) return;
-    setState(() => _busy = false);
     if (n > 0) {
       HapticFeedback.mediumImpact();
       widget.onImported(n);
@@ -96,7 +101,7 @@ class _ImportPanelState extends State<ImportPanel> {
       if (dot > 0) name = name.substring(0, dot);
       await _import(text, name: name);
     } catch (e) {
-      if (mounted) context.appRead.notice('notice.fileFailed', detail: '$e');
+      if (mounted) context.appRead.notice('notice.fileFailed', kind: NoticeKind.error, detail: '$e');
     }
   }
 

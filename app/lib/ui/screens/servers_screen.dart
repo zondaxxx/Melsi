@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models.dart';
 import '../../core/compatibility_core.dart';
+import '../../features/updates/sub_health.dart' as sub_health;
 import '../../l10n/l10n.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
@@ -489,7 +490,7 @@ class _GroupHeader extends StatelessWidget {
     final total = s?.total ?? 0;
     final frac = total > 0 ? (used / total).clamp(0.0, 1.0) : null;
     final expire = s?.expire;
-    final daysLeft = expire?.difference(DateTime.now()).inDays;
+    final daysLeft = s == null ? null : sub_health.daysLeft(s, DateTime.now());
     final updating = s != null && app.updating.contains(s.id);
     String two(int n) => n.toString().padLeft(2, '0');
 
@@ -650,7 +651,11 @@ class _SubMenu extends StatelessWidget {
             if (h != null && h > 0) app.setSubscriptionInterval(sub.id, h);
           case 'web':
             final u = Uri.tryParse(sub.webPageUrl ?? sub.supportUrl ?? '');
-            if (u != null) await launchUrl(u, mode: LaunchMode.externalApplication);
+            if (u != null && (u.scheme == 'http' || u.scheme == 'https')) {
+              try {
+                await launchUrl(u, mode: LaunchMode.externalApplication);
+              } catch (_) {}
+            }
           case 'delete':
             final ok = await confirm(context,
                 title: l('sub.deleteTitle'), message: l('sub.deleteText', {'name': sub.name}), destructive: l('common.delete'));
@@ -699,7 +704,8 @@ class NodeRow extends StatelessWidget {
     final selected = app.selectedNode?.id == node.id && !app.settings.autoSelect;
     final active = app.connected && app.activeNode?.id == node.id;
     final lat = app.latencies[node.id];
-    final ms = lat?.ms ?? app.statOf(node)?.latencyMs;
+    final ms = app.latencyOf(node);
+    final failed = ms == null && lat != null && lat.failed && lat.viaUrl == app.connected;
     final radius = BorderRadius.vertical(
       bottom: last ? const Radius.circular(Radii.m) : Radius.zero,
     );
@@ -767,7 +773,7 @@ class NodeRow extends StatelessWidget {
                     child: LatencyChip(
                       ms: ms,
                       testing: app.pinging.contains(node.id),
-                      failed: lat != null && lat.failed,
+                      failed: failed,
                       label: l('ping.timeout'),
                       onTest: () => app.pingNode(node.id),
                     ),
@@ -946,7 +952,18 @@ Future<void> showQr(BuildContext context, ProxyNode node) {
                       label: l('common.share'),
                       icon: Icons.ios_share_rounded,
                       expand: true,
-                      onTap: () => SharePlus.instance.share(ShareParams(text: node.rawLink!)),
+                      onTap: () async {
+                        try {
+                          await SharePlus.instance.share(ShareParams(
+                            text: node.rawLink!,
+                            sharePositionOrigin: shareOrigin(context),
+                          ));
+                        } catch (e) {
+                          if (context.mounted) {
+                            context.appRead.notice('notice.exportFailed', kind: NoticeKind.error, detail: '$e');
+                          }
+                        }
+                      },
                     ),
                   ),
                 ]),
@@ -960,27 +977,63 @@ Future<void> showQr(BuildContext context, ProxyNode node) {
 
 Future<String?> promptText(BuildContext context,
     {required String title, String? initial, bool number = false, String? hint}) {
-  final ctrl = TextEditingController(text: initial);
-  final l = context.l;
   return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
+    builder: (ctx) => _PromptTextDialog(
+      title: title,
+      initial: initial,
+      number: number,
+      hint: hint,
+    ),
+  );
+}
+
+class _PromptTextDialog extends StatefulWidget {
+  const _PromptTextDialog({
+    required this.title,
+    this.initial,
+    this.number = false,
+    this.hint,
+  });
+
+  final String title;
+  final String? initial;
+  final bool number;
+  final String? hint;
+
+  @override
+  State<_PromptTextDialog> createState() => _PromptTextDialogState();
+}
+
+class _PromptTextDialogState extends State<_PromptTextDialog> {
+  late final TextEditingController _ctrl = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l;
+    return AlertDialog(
+      title: Text(widget.title),
       content: TextField(
-        controller: ctrl,
+        controller: _ctrl,
         autofocus: true,
-        keyboardType: number ? TextInputType.number : TextInputType.text,
-        decoration: InputDecoration(hintText: hint),
-        onSubmitted: (v) => Navigator.pop(ctx, v),
+        keyboardType: widget.number ? TextInputType.number : TextInputType.text,
+        decoration: InputDecoration(hintText: widget.hint),
+        onSubmitted: (v) => Navigator.pop(context, v),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.pop(context),
             child: Text(l('common.cancel'), style: TextStyle(color: context.c.secondaryLabel))),
-        TextButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: Text(l('common.ok'))),
+        TextButton(onPressed: () => Navigator.pop(context, _ctrl.text), child: Text(l('common.ok'))),
       ],
-    ),
-  );
+    );
+  }
 }
 
 Future<bool> confirm(BuildContext context,

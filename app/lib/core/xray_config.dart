@@ -195,6 +195,8 @@ abstract final class XrayConfig {
           ],
         };
       case 'shadowsocks':
+        final plugin = ob['plugin'];
+        if (plugin is String && plugin.isNotEmpty) return null;
         final method = ob['method'];
         final password = ob['password'];
         if (method is! String || password is! String) return null;

@@ -547,5 +547,38 @@ void main() {
       expect(tester.takeException(), isNull);
       await shutdownApp(tester, state, features: f);
     });
+
+    testWidgets('queued manual refresh preserves manual flag on iOS', (tester) async {
+      final gate = Completer<void>();
+      var calls = 0;
+      final client = MockClient((req) async {
+        calls++;
+        if (calls == 1) await gate.future;
+        return _json(_ipwho(_ru, 'RU'));
+      });
+      final vpn = FakeVpn();
+      final state = testState(vpn: vpn, platform: PlatformKind.ios);
+      await state.load();
+      final f = testFeatures(state, client: client);
+      await f.init();
+      await tester.pumpWidget(const SizedBox());
+
+      // Simulate an in-flight connected lookup, then tap manual refresh after disconnect.
+      await state.importText(kSampleVless);
+      state.connect();
+      await tester.pump(const Duration(milliseconds: 100));
+      final first = f.netcheck.refresh();
+      await tester.pump();
+      expect(f.netcheck.checking, isTrue);
+
+      state.disconnect();
+      await tester.pump(const Duration(milliseconds: 100));
+      await f.netcheck.refresh(manual: true);
+      gate.complete();
+      await first;
+      await tester.pump();
+      expect(calls, 2, reason: 'queued manual refresh still runs on iOS');
+      f.dispose();
+    });
   });
 }

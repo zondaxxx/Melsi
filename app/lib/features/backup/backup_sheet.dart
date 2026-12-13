@@ -30,10 +30,15 @@ Future<void> saveBackup(BuildContext context) async {
   final name = backup.suggestedFileName();
   final bytes = Uint8List.fromList(utf8.encode(json));
   if (Platform.isAndroid || Platform.isIOS) {
-    await SharePlus.instance.share(ShareParams(
-      files: [XFile.fromData(bytes, name: name, mimeType: 'application/json')],
-      fileNameOverrides: [name],
-    ));
+    try {
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile.fromData(bytes, name: name, mimeType: 'application/json')],
+        fileNameOverrides: [name],
+        sharePositionOrigin: context.mounted ? shareOrigin(context) : const Rect.fromLTWH(0, 0, 1, 1),
+      ));
+    } catch (e) {
+      app.notice('notice.exportFailed', kind: NoticeKind.error, detail: '$e');
+    }
     return;
   }
   try {

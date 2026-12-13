@@ -27,7 +27,7 @@ final class MelsiVpnBridge: NSObject, FlutterStreamHandler {
     return provider
   }
   static var providerBundleIdentifier: String { packetTunnelBundle?.bundleIdentifier ?? "app.melsi.PacketTunnel" }
-  static let fallbackCoreVersion = "1.14.2"
+  static let fallbackCoreVersion = "1.14.8"
 
   private let methodChannel: FlutterMethodChannel
   private let eventChannel: FlutterEventChannel

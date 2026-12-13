@@ -7,6 +7,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart' show Icons;
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../../core/models.dart';
 import '../../services/probe_diagnostics.dart';
@@ -491,7 +493,12 @@ class Diagnostics extends FeatureService {
     if (uri == null || !uri.hasScheme) {
       return const StepResult(StepStatus.warn, 'doctor.clockUnknown');
     }
-    final client = features.httpClient();
+    final s = app.settings;
+    final http.Client client = (app.connected &&
+            app.isDesktopPlatform &&
+            s.captureMode == CaptureMode.systemProxy)
+        ? IOClient(HttpClient()..findProxy = (_) => 'PROXY 127.0.0.1:${s.mixedPort}')
+        : features.httpClient();
     try {
       final r = await client.head(uri).timeout(const Duration(seconds: 4));
       final date = r.headers['date'];

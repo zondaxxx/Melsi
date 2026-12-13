@@ -47,19 +47,35 @@ func newXrayPacketConn(ctx context.Context, instance *xcore.Instance, _ M.Socksa
 
 func (packet *xrayPacketConn) connection(destination M.Socksaddr) (net.Conn, error) {
 	packet.mu.Lock()
-	defer packet.mu.Unlock()
 	if packet.ctx.Err() != nil {
+		packet.mu.Unlock()
 		return nil, os.ErrClosed
 	}
 	if connection := packet.connections[destination]; connection != nil {
+		packet.mu.Unlock()
 		return connection, nil
 	}
+	packet.mu.Unlock()
+
 	connection, err := xcore.Dial(packet.ctx, packet.instance,
 		X.UDPDestination(X.ParseAddress(destination.AddrString()), X.Port(destination.Port)))
 	if err != nil {
 		return nil, err
 	}
+
+	packet.mu.Lock()
+	if packet.ctx.Err() != nil {
+		packet.mu.Unlock()
+		_ = connection.Close()
+		return nil, os.ErrClosed
+	}
+	if existing := packet.connections[destination]; existing != nil {
+		packet.mu.Unlock()
+		_ = connection.Close()
+		return existing, nil
+	}
 	packet.connections[destination] = connection
+	packet.mu.Unlock()
 	go packet.receive(connection, destination)
 	return connection, nil
 }

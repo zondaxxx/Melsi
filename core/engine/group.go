@@ -252,6 +252,10 @@ func (g *Group) evaluate(ctx context.Context) {
 		return
 	}
 	g.mu.Lock()
+	if !g.auto {
+		g.mu.Unlock()
+		return
+	}
 	g.recordSwitchLocked(from, to, reason)
 	g.mu.Unlock()
 	g.log.Info("switched", "from", from, "to", to, "reason", reason)
@@ -394,12 +398,19 @@ func (g *Group) Status() GroupStatus {
 
 // SetAuto toggles automatic switching and re-evaluates immediately when on.
 func (g *Group) SetAuto(ctx context.Context, auto bool) {
-	g.mu.Lock()
-	g.auto = auto
-	g.mu.Unlock()
-	if auto {
-		g.evaluate(ctx)
+	if !auto {
+		g.selectMu.Lock()
+		g.mu.Lock()
+		g.auto = false
+		g.mu.Unlock()
+		g.selectMu.Unlock()
+		g.wakeLoop()
+		return
 	}
+	g.mu.Lock()
+	g.auto = true
+	g.mu.Unlock()
+	g.evaluate(ctx)
 	g.wakeLoop()
 }
 

@@ -17,7 +17,7 @@ const kDashboardStrings = StringTable(
     'dashboard.timerConnect': 'Сначала подключитесь к серверу',
     'dashboard.details': 'Трафик и статистика',
     'dashboard.detailsHint': 'Скорость, расход и история сессий',
-    'dashboard.favorites': 'Любимые серверы',
+    'dashboard.favorites': 'Избранное',
     'dashboard.hide': 'Скрыть IP на экране',
     'dashboard.show': 'Показать IP на экране',
     'dashboard.hidden': 'IP скрыт',

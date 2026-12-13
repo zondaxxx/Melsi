@@ -18,7 +18,7 @@ $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run this test elevated on a disposable Windows runner.'
 }
-if (@(Get-CimInstance Win32_Process -Filter "Name = 'melsi.exe' OR Name = 'melsi-core.exe'").Count -ne 0) {
+if (@(Get-CimInstance Win32_Process -Filter "Name = 'melsi.exe' OR Name = 'melsi-core.exe' OR Name = 'xray.exe'").Count -ne 0) {
     throw 'A Melsi process already exists; refusing to interfere with it.'
 }
 $uninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{94F602EF-2E3A-4BD1-BA94-D5CCC2E37FD0}_is1'
@@ -94,13 +94,13 @@ try {
     $source = Join-Path $workspace 'Fixture.cs'
     'internal static class Program { private static void Main() { System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite); } }' |
         Set-Content -LiteralPath $source -Encoding ascii
-    foreach ($name in @('melsi-core.exe', 'melsi.exe')) {
+    foreach ($name in @('melsi-core.exe', 'xray.exe', 'melsi.exe')) {
         & $compiler /nologo /target:exe "/out:$(Join-Path $workspace $name)" $source
         if ($LASTEXITCODE -ne 0) { throw "Failed to compile fixture $name." }
     }
 
     $installArguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/LANG=english', '/NOICONS', '/TASKS=""', "/DIR=`"$installDirectory`"")
-    foreach ($name in @('melsi-core.exe', 'melsi.exe')) {
+    foreach ($name in @('melsi-core.exe', 'xray.exe', 'melsi.exe')) {
         $fixture = Start-Fixture $name
         try {
             $logFile = Join-Path $workspace "install-blocked-$name.log"
@@ -120,13 +120,15 @@ try {
     if (-not (Test-Path -LiteralPath $installedApp) -or -not (Test-Path -LiteralPath $uninstaller)) {
         throw 'Clean installation did not create the app and uninstaller.'
     }
-    if (@(Get-CimInstance Win32_Process -Filter "Name = 'melsi.exe' OR Name = 'melsi-core.exe'").Count -ne 0) {
+    if (@(Get-CimInstance Win32_Process -Filter "Name = 'melsi.exe' OR Name = 'melsi-core.exe' OR Name = 'xray.exe'").Count -ne 0) {
+    throw 'A Melsi process already exists; refusing to interfere with it.'
+}
         throw 'Silent installation unexpectedly launched Melsi.'
     }
     Write-Host 'PASS: clean silent installation does not launch Melsi'
 
     $uninstallArguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
-    foreach ($name in @('melsi-core.exe', 'melsi.exe')) {
+    foreach ($name in @('melsi-core.exe', 'xray.exe', 'melsi.exe')) {
         $fixture = Start-Fixture $name
         try {
             $logFile = Join-Path $workspace "uninstall-blocked-$name.log"

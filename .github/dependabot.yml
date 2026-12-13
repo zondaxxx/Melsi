@@ -30,3 +30,8 @@ updates:
     directory: /app/android
     schedule:
       interval: weekly
+    # Flutter 3.47.5 uses Gradle 9.3.1 and compileSdk 36; hold incompatible bumps.
+    ignore:
+      - dependency-name: com.android.application
+      - dependency-name: androidx.core:core-ktx
+        versions: [">= 1.19.0"]

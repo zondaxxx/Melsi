@@ -2,7 +2,7 @@ name: melsi
 description: "Melsi — a fast, beautiful cross-platform VPN client on sing-box."
 publish_to: 'none'
 
-version: 1.1.8+14
+version: 1.1.9+15
 
 environment:
   sdk: ^3.13.4
@@ -16,11 +16,11 @@ dependencies:
   http: ^1.6.0
   yaml: ^3.1.4
   path_provider: ^2.1.6
-  mobile_scanner: ^7.4.2
-  app_links: ^7.2.1
-  url_launcher: ^6.3.2
+  mobile_scanner: ^7.5.0
+  app_links: ^7.2.2
+  url_launcher: ^6.3.3
   file_selector: ^1.1.0
-  share_plus: ^13.3.0
+  share_plus: ^13.3.1
   qr_flutter: ^4.1.0
 
 dev_dependencies:

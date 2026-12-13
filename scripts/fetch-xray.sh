@@ -22,9 +22,9 @@ BASE_URL="https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}"
 GOOS_T="${1:-$(go env GOOS 2>/dev/null || uname -s | tr '[:upper:]' '[:lower:]')}"
 GOARCH_T="${2:-$(go env GOARCH 2>/dev/null || uname -m)}"
 case "$GOOS_T" in
-  Darwin) GOOS_T=darwin ;;
-  Linux) GOOS_T=linux ;;
-  MINGW*|MSYS*|Windows_NT) GOOS_T=windows ;;
+  darwin|Darwin) GOOS_T=darwin ;;
+  linux|Linux) GOOS_T=linux ;;
+  mingw*|msys*|cygwin*|windows_nt|MINGW*|MSYS*|CYGWIN*|Windows_NT) GOOS_T=windows ;;
 esac
 case "$GOARCH_T" in
   x86_64) GOARCH_T=amd64 ;;

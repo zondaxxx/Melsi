@@ -52,9 +52,10 @@ func StartEngine(engineJSON string) error {
 // StopEngine stops the engine; safe to call when not running.
 func StopEngine() {
 	mu.Lock()
+	defer mu.Unlock()
 	e := current
 	current = nil
-	mu.Unlock()
+	paused = false
 	if e != nil {
 		_ = e.Close()
 	}

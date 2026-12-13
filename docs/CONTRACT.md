@@ -31,8 +31,8 @@ If you change a seam, change this file in the same commit.
 | iOS Packet Tunnel extension bundle id | `app.melsi.PacketTunnel` |
 | App Group (iOS) | `group.app.melsi`, or another group from the signed entitlements |
 | Go module | `github.com/zondaxxx/melsi/core` (dir `core/`), `go 1.26.0` |
-| sing-box | `github.com/sagernet/sing-box v1.14.2` |
-| Compatibility adapters | `github.com/metacubex/mihomo v1.19.32` |
+| sing-box | `github.com/sagernet/sing-box v1.14.8` |
+| Compatibility adapters | `github.com/metacubex/mihomo v1.19.33` |
 | Clash API default | `127.0.0.1:9790` |
 | Engine API default | `127.0.0.1:9791` |
 | Deep links | `melsi://import?url=<urlencoded>&name=<name>`, also accept `sing-box://import-remote-profile?url=`, `clash://install-config?url=`, `hiddify://import/<url>` |
@@ -281,7 +281,7 @@ All requests need `Authorization: Bearer <secret>`. JSON in/out.
 
 | Method | Path | Body / result |
 |---|---|---|
-| GET | `/health` | `{"ok":true,"version":"<melsi>","sing_box":"1.14.2","uptime_sec":N}` |
+| GET | `/health` | `{"ok":true,"version":"<melsi>","sing_box":"1.14.8","uptime_sec":N}` |
 | GET | `/status` | `{"groups":[GroupStatus]}` |
 | POST | `/groups/{selector}/auto` | `{"auto":bool}` → GroupStatus |
 | POST | `/groups/{selector}/mode` | `{"mode":"game"}` → GroupStatus |
@@ -340,7 +340,7 @@ MethodChannel `app.melsi/vpn`:
 | `appIcon` | `{"package": String}` | Android: PNG `Uint8List` (≤96px) or null |
 
 EventChannel `app.melsi/vpn/events` emits maps
-`{"state": "<status>", "message": String?}` (message set on error).
+`{"state": "<status>", "message": String?}` (`state` matches `status`, or `"error"` with `message` set).
 
 Native side lifecycle: start libbox `CommandServer` + `StartOrReloadService(config)`,
 then `Melsicore.startEngine(engineJson)`; on stop call `Melsicore.stopEngine()` first.
@@ -367,7 +367,7 @@ so an older connect cannot re-enable recovery after a newer stop.
 `libbox` + `melsicore` are bound together into one library:
 
 Use `scripts/build-libbox.sh`: it runs `core/tools/prepare-mobile` to create
-isolated build sources in ignored `core/dist/mobile-build-*`. The pinned
+isolated build sources in ignored `core/dist/mobile-source-*`. The pinned
 sing-box source is copied there and only libbox's outbound registry entry is
 patched to `compat.OutboundRegistry()`. A temporary Melsi `go.mod` supplies
 the local replacement, which gomobile carries into generated modules. CI
@@ -376,7 +376,7 @@ checks `libbox.CheckConfig` with a compatibility outbound from these sources.
 ```
 gomobile bind -target android -androidapi 24 -javapkg=io.nekohasekai -libname=box \
   -trimpath -buildvcs=false -ldflags "-X runtime.godebugDefault=multipathtcp=0,tlssha1=1 -checklinkname=0 -s -w -buildid=" \
-  -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_naive_outbound,with_openvpn,with_openconnect,badlinkname,tfogo_checklinkname0 \
+  -tags with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,with_naive_outbound,with_openvpn,with_openconnect,no_tailscale,badlinkname,tfogo_checklinkname0 \
   github.com/sagernet/sing-box/experimental/libbox github.com/zondaxxx/melsi/core/melsicore
 ```
 

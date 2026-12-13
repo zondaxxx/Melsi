@@ -100,7 +100,6 @@ func NewXrayOutbound(ctx context.Context, _ adapter.Router, _ log.ContextLogger,
 		config:  configuration, token: token, ctx: lifetime, cancel: cancel,
 		dialer: protected, sockets: make(map[*xraySocket]struct{}),
 	}
-	xrayDialers.Store(token, result)
 	return result, nil
 }
 
@@ -200,14 +199,17 @@ func (out *XrayOutbound) getInstance() (*xcore.Instance, error) {
 	// Xray initializes process-global DNS/manager defaults while constructing
 	// instances. They are unused here (all socket DNS is AsIs, no proxySettings),
 	// but construction itself must be serialized for concurrent node probes.
+	xrayDialers.Store(out.token, out)
 	xrayInstanceMu.Lock()
 	instance, err := xcore.NewWithContext(out.ctx, out.config)
 	xrayInstanceMu.Unlock()
 	if err != nil {
+		xrayDialers.Delete(out.token)
 		return nil, err
 	}
 	if err = instance.Start(); err != nil {
 		_ = instance.Close()
+		xrayDialers.Delete(out.token)
 		return nil, err
 	}
 	out.instance = instance
@@ -225,26 +227,40 @@ func (out *XrayOutbound) DialContext(ctx context.Context, network string, destin
 	if N.NetworkName(network) != N.NetworkTCP {
 		return nil, N.ErrUnknownNetwork
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	instance, err := out.getInstance()
 	if err != nil {
 		return nil, err
 	}
-	ctx, release := out.sessionContext(ctx)
-	connection, err := xcore.Dial(ctx, instance, X.TCPDestination(X.ParseAddress(destination.AddrString()), X.Port(destination.Port)))
+	connCtx, connCancel := context.WithCancel(out.ctx)
+	stopDial := context.AfterFunc(ctx, connCancel)
+	connection, err := xcore.Dial(connCtx, instance, X.TCPDestination(X.ParseAddress(destination.AddrString()), X.Port(destination.Port)))
+	if !stopDial() || ctx.Err() != nil {
+		if connection != nil {
+			_ = connection.Close()
+		}
+		connCancel()
+		if err != nil {
+			return nil, err
+		}
+		return nil, ctx.Err()
+	}
 	if err != nil {
-		release()
+		connCancel()
 		return nil, err
 	}
 	// Xray's convenience net.Conn silently ignores both read and write
 	// deadlines. A local pipe supplies real deadlines, including interrupted
 	// TLS handshakes and stalled proxy probes, without opening a local port.
 	client, bridge := net.Pipe()
-	stop := context.AfterFunc(ctx, func() { _ = connection.Close(); _ = bridge.Close() })
+	stop := context.AfterFunc(connCtx, func() { _ = connection.Close(); _ = bridge.Close() })
 	var once sync.Once
 	closeBoth := func() {
 		once.Do(func() {
 			stop()
-			release()
+			connCancel()
 			_ = connection.Close()
 			_ = bridge.Close()
 		})
@@ -255,18 +271,15 @@ func (out *XrayOutbound) DialContext(ctx context.Context, network string, destin
 }
 
 func (out *XrayOutbound) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	instance, err := out.getInstance()
 	if err != nil {
 		return nil, err
 	}
-	ctx, release := out.sessionContext(ctx)
-	return newXrayPacketConn(ctx, instance, destination, release), nil
-}
-
-func (out *XrayOutbound) sessionContext(ctx context.Context) (context.Context, func()) {
-	ctx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(out.ctx, cancel)
-	return ctx, func() { stop(); cancel() }
+	connCtx, connCancel := context.WithCancel(out.ctx)
+	return newXrayPacketConn(connCtx, instance, destination, connCancel), nil
 }
 
 func (out *XrayOutbound) Close() error {

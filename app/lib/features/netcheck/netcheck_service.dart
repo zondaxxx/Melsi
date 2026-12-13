@@ -101,6 +101,7 @@ class NetCheckService extends FeatureService with WidgetsBindingObserver {
   String? _nodeSeen;
   Timer? _connectTimer;
   bool _queued = false;
+  bool _queuedManual = false;
   bool _listening = false;
   bool _observingLifecycle = false;
   bool _disposed = false;
@@ -415,6 +416,7 @@ class NetCheckService extends FeatureService with WidgetsBindingObserver {
     if (!manual && !(exit ? exitProbeAllowed : autoAllowed)) return;
     if (checking) {
       _queued = true;
+      _queuedManual = _queuedManual || manual;
       return;
     }
     final generation = _lookupGeneration;
@@ -433,9 +435,11 @@ class NetCheckService extends FeatureService with WidgetsBindingObserver {
         (exit && nodeId != app.activeNode?.id)) {
       checking = false;
       final retry = _queued;
+      final retryManual = _queuedManual;
       _queued = false;
+      _queuedManual = false;
       _notify();
-      if (retry) unawaited(refresh(manual: manual));
+      if (retry) unawaited(refresh(manual: retryManual));
       return;
     }
     _lastRefresh = now();
@@ -454,8 +458,10 @@ class NetCheckService extends FeatureService with WidgetsBindingObserver {
     _persist();
     _notify();
     if (_queued) {
+      final retryManual = _queuedManual;
       _queued = false;
-      unawaited(refresh(manual: manual));
+      _queuedManual = false;
+      unawaited(refresh(manual: retryManual));
     }
   }
 

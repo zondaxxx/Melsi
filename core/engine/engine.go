@@ -264,6 +264,23 @@ func (e *Engine) Uptime() time.Duration {
 	return e.now().Sub(e.started)
 }
 
+// lifeCtx is cancelled when the request ends or the engine stops (not on pause).
+func (e *Engine) lifeCtx(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	e.mu.Lock()
+	ectx := e.ctx
+	e.mu.Unlock()
+	if ectx != nil && ectx.Err() != nil {
+		cancel()
+		return ctx, cancel
+	}
+	if ectx == nil {
+		return ctx, cancel
+	}
+	stop := context.AfterFunc(ectx, cancel)
+	return ctx, func() { stop(); cancel() }
+}
+
 // runCtx is cancelled when the request ends, the engine pauses, or it stops.
 func (e *Engine) runCtx(parent context.Context) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)

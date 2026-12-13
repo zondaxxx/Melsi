@@ -34,15 +34,6 @@ func cmdRun(args []string) (resultErr error) {
 	if *configPath == "" || *enginePath == "" {
 		return errors.New("--config and --engine are required")
 	}
-	engineData, err := os.ReadFile(*enginePath)
-	if err != nil {
-		return fmt.Errorf("read engine config: %w", err)
-	}
-	engineCfg, err := engine.ParseConfig(engineData)
-	if err != nil {
-		return err
-	}
-
 	logs, err := redirectLogs(*logPath)
 	if err != nil {
 		return err
@@ -56,6 +47,15 @@ func cmdRun(args []string) (resultErr error) {
 		resultErr = errors.Join(resultErr, logs.Close())
 	}()
 	initStdLogger()
+
+	engineData, err := os.ReadFile(*enginePath)
+	if err != nil {
+		return fmt.Errorf("read engine config: %w", err)
+	}
+	engineCfg, err := engine.ParseConfig(engineData)
+	if err != nil {
+		return err
+	}
 	logger := engine.NewLogger(os.Stderr, engineCfg.LogLevel)
 	logger.Info("melsi-core starting", "melsi", version.Melsi, "sing_box", version.SingBox(), "pid", os.Getpid())
 

@@ -79,3 +79,30 @@ func TestSleepStateSurvivesEngineReload(t *testing.T) {
 		t.Fatal("wake did not resume the reloaded engine")
 	}
 }
+
+func TestStopResetsPausedState(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if strings.HasSuffix(r.URL.Path, "/delay") {
+			fmt.Fprint(w, `{"delay":30}`)
+		} else {
+			fmt.Fprint(w, `{"now":"A"}`)
+		}
+	}))
+	defer srv.Close()
+	PauseEngine()
+	StopEngine()
+	defer StopEngine()
+	configuration := strings.Replace(cfg, "127.0.0.1:1", strings.TrimPrefix(srv.URL, "http://"), 1)
+	if err := StartEngine(configuration); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for calls.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if calls.Load() == 0 {
+		t.Fatal("StopEngine left paused state sticky for the next StartEngine")
+	}
+}

@@ -33,10 +33,19 @@ exec "$HERE/melsi" "$@"
 RUN
 chmod 0755 "$appdir/AppRun"
 
-sed -e 's|^Exec=.*|Exec=melsi %u|' "$here/melsi.desktop" > "$appdir/melsi.desktop"
+icon_name="melsi"
+desktop_src="$root/app/linux/packaging/app.melsi.desktop"
+if [[ -f "$desktop_src" ]]; then
+  sed -e 's|^Exec=.*|Exec=melsi %u|' "$desktop_src" > "$appdir/app.melsi.desktop"
+  icon_name="app.melsi"
+else
+  sed -e 's|^Exec=.*|Exec=melsi %u|' "$here/melsi.desktop" > "$appdir/melsi.desktop"
+fi
 
 icon=""
 for c in \
+  "$root/app/linux/packaging/icons/hicolor/256x256/apps/app.melsi.png" \
+  "$root/app/linux/packaging/app.melsi.png" \
   "$root/app/linux/packaging/melsi.png" \
   "$root/app/assets/icon/icon.png" \
   "$root/app/assets/icon.png" \
@@ -44,8 +53,8 @@ for c in \
   if [[ -f "$c" ]]; then icon="$c"; break; fi
 done
 [[ -n "$icon" ]] || { echo "error: no icon found" >&2; exit 1; }
-cp "$icon" "$appdir/melsi.png"
-ln -s melsi.png "$appdir/.DirIcon"
+cp "$icon" "$appdir/${icon_name}.png"
+ln -s "${icon_name}.png" "$appdir/.DirIcon"
 
 tool="$(command -v appimagetool || true)"
 if [[ -z "$tool" ]]; then

@@ -1,2 +1,6 @@
 # Temporary worktrees created by tooling
 .claude/worktrees/
+
+# Python bytecode caches
+__pycache__/
+*.pyc

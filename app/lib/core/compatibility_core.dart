@@ -40,12 +40,19 @@ abstract final class CompatibilityCore {
       outbound['type'] == 'amneziawg' ||
       _legacyXhttp(outbound);
 
-  // Xray removed allowInsecure. Keep explicitly unverified, non-REALITY
-  // XHTTP on its existing adapter instead of rejecting the whole VPN config.
+  // Xray removed allowInsecure and does not support Mihomo-only session-table /
+  // session-length options. Keep those non-REALITY XHTTP nodes on Mihomo
+  // instead of rejecting the whole VPN config.
   static bool _legacyXhttp(Map<String, dynamic> outbound) {
+    final transport = outbound['transport'] as Map?;
+    if (transport?['type'] != 'xhttp' || realityOrVision(outbound)) {
+      return false;
+    }
     final tls = outbound['tls'] as Map?;
-    return (outbound['transport'] as Map?)?['type'] == 'xhttp' &&
-        tls?['insecure'] == true && !realityOrVision(outbound);
+    final options = transport?['options'] as Map?;
+    return tls?['insecure'] == true ||
+        (options?.containsKey('session-table') ?? false) ||
+        (options?.containsKey('session-length') ?? false);
   }
 
   static bool needsXray(Map<String, dynamic> outbound) {
@@ -113,13 +120,27 @@ abstract final class CompatibilityCore {
       case 'trojan':
         final password = outbound['password'];
         if (password is! String || password.isEmpty) return null;
-        return {...base, 'type': 'trojan', 'password': password};
+        final tls = outbound['tls'] as Map?;
+        return {
+          ...base,
+          'type': 'trojan',
+          'password': password,
+          if (tls?['enabled'] == true)
+            'sni': tls?['server_name'] ?? server,
+        };
       case 'shadowsocks':
+        final plugin = outbound['plugin'];
+        if (plugin is String && plugin.isNotEmpty) return null;
         final method = outbound['method'];
         final password = outbound['password'];
         if (method is! String || password is! String) return null;
         return {...base, 'type': 'ss', 'cipher': method, 'password': password};
       case 'hysteria2':
+        if (outbound['obfs'] != null ||
+            outbound['server_ports'] != null ||
+            outbound['hop_interval'] != null) {
+          return null;
+        }
         final password = outbound['password'];
         if (password is! String || password.isEmpty) return null;
         return {

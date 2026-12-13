@@ -485,6 +485,11 @@ class _V2 {
       // mistake in the link; keep plain only if explicitly security=none.
     }
     if (ob['flow'] != null && ob['tls'] == null) return null;
+    if (CompatibilityCore.realityOrVision(ob) &&
+        (xhttpOptions.containsKey('session-table') ||
+            xhttpOptions.containsKey('session-length'))) {
+      return null;
+    }
     return ob;
   }
 }
@@ -1398,6 +1403,9 @@ List<_Parsed> _parseWireGuardConf(String text) {
     int? port;
     if (endpoint.startsWith('[')) {
       final end = endpoint.indexOf(']');
+      if (end <= 1 || end + 2 > endpoint.length || endpoint[end + 1] != ':') {
+        continue;
+      }
       host = endpoint.substring(1, end);
       port = _int(endpoint.substring(end + 2));
     } else {

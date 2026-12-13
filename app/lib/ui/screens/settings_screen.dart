@@ -259,21 +259,23 @@ class SettingsScreen extends StatelessWidget {
               value: s.antiDpi,
               onChanged: (v) => app.updateSettings((x) => x.antiDpi = v),
             ),
-            SwitchRow(
-              title: l('settings.allowLan'),
-              subtitle: l('settings.allowLanHint'),
-              value: s.allowLan,
-              onChanged: (v) => app.updateSettings((x) => x.allowLan = v),
-            ),
-            RowTile(
-              title: l('settings.mixedPort'),
-              trailing: value('${s.mixedPort}', mono: true),
-              chevron: true,
-              onTap: () => editText(l('settings.mixedPort'), '${s.mixedPort}', (v) {
-                final n = int.tryParse(v);
-                if (n != null && n > 0 && n < 65536) app.updateSettings((x) => x.mixedPort = n);
-              }, number: true),
-            ),
+            if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) ...[
+              SwitchRow(
+                title: l('settings.allowLan'),
+                subtitle: l('settings.allowLanHint'),
+                value: s.allowLan,
+                onChanged: (v) => app.updateSettings((x) => x.allowLan = v),
+              ),
+              RowTile(
+                title: l('settings.mixedPort'),
+                trailing: value('${s.mixedPort}', mono: true),
+                chevron: true,
+                onTap: () => editText(l('settings.mixedPort'), '${s.mixedPort}', (v) {
+                  final n = int.tryParse(v);
+                  if (n != null && n > 0 && n < 65536) app.updateSettings((x) => x.mixedPort = n);
+                }, number: true),
+              ),
+            ],
           ]),
         ),
         // ------------------------------------------------ app
@@ -399,10 +401,15 @@ class SettingsScreen extends StatelessWidget {
     }
     final bytes = Uint8List.fromList(utf8.encode(json));
     if (Platform.isAndroid || Platform.isIOS) {
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile.fromData(bytes, name: 'melsi-config.json', mimeType: 'application/json')],
-        fileNameOverrides: const ['melsi-config.json'],
-      ));
+      try {
+        await SharePlus.instance.share(ShareParams(
+          files: [XFile.fromData(bytes, name: 'melsi-config.json', mimeType: 'application/json')],
+          fileNameOverrides: const ['melsi-config.json'],
+          sharePositionOrigin: context.mounted ? shareOrigin(context) : const Rect.fromLTWH(0, 0, 1, 1),
+        ));
+      } catch (e) {
+        app.notice('notice.exportFailed', kind: NoticeKind.error, detail: '$e');
+      }
       return;
     }
     try {

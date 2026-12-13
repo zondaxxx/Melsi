@@ -27,9 +27,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Melsi", isDirectory: true)
 
-    private(set) var commandServer: LibboxCommandServer?
+    private let stateLock = NSLock()
+    private var commandServer: LibboxCommandServer?
     private lazy var platformInterface = MelsiPlatformInterface(self)
     private var engineRunning = false
+    private var stopping = false
     private let healthQueue = DispatchQueue(label: "app.melsi.tunnel-health", qos: .utility)
     private var healthTimer: DispatchSourceTimer?
 
@@ -81,6 +83,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     // MARK: - Start / stop
 
     override func startTunnel(options: [String: NSObject]?) async throws {
+        stateLock.lock()
+        stopping = false
+        stateLock.unlock()
         Self.adoptSharedContainer(hint: options?["appGroup"] as? String)
         clearLastError()
         try? FileManager.default.removeItem(at: Self.sharedDirectory.appendingPathComponent("last_stop.txt"))
@@ -95,8 +100,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             stopEngine()
             stopService()
             stopHealthMonitor()
-            commandServer?.close()
+            stateLock.lock()
+            let server = commandServer
             commandServer = nil
+            stateLock.unlock()
+            server?.close()
             recordLifecycle("start_failed")
             throw startupError
         }
@@ -142,15 +150,18 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
 
         var serverError: NSError?
-        commandServer = LibboxNewCommandServer(platformInterface, platformInterface, &serverError)
+        let createdServer = LibboxNewCommandServer(platformInterface, platformInterface, &serverError)
         if let serverError {
             throw fail("create command server: \(serverError.localizedDescription)")
         }
-        guard let commandServer else {
+        guard let createdServer else {
             throw fail("create command server: nil")
         }
+        stateLock.lock()
+        commandServer = createdServer
+        stateLock.unlock()
         do {
-            try commandServer.start()
+            try createdServer.start()
         } catch {
             throw fail("start command server: \(error.localizedDescription)")
         }
@@ -164,15 +175,21 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func stopTunnel(with reason: NEProviderStopReason) async {
+        stateLock.lock()
+        stopping = true
+        stateLock.unlock()
         stopHealthMonitor()
         recordLifecycle("stopped", stopReason: reason.rawValue)
         writeMessage("(packet-tunnel) stopping, reason: \(reason.rawValue)")
         stopEngine()
         stopService()
-        if let server = commandServer {
+        stateLock.lock()
+        let server = commandServer
+        commandServer = nil
+        stateLock.unlock()
+        if let server {
             try? await Task.sleep(nanoseconds: 100_000_000)
             server.close()
-            commandServer = nil
         }
     }
 
@@ -215,11 +232,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     override func sleep() async {
         recordLifecycle("sleep")
         MelsicorePauseEngine()
-        commandServer?.pause()
+        currentCommandServer()?.pause()
     }
 
     override func wake() {
-        commandServer?.wake()
+        currentCommandServer()?.wakeNow()
         MelsicoreResumeEngine()
         recordLifecycle("wake")
     }
@@ -257,17 +274,36 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             ruleSetDirectory: Bundle.main.resourceURL?.appendingPathComponent("rulesets"))
     }
 
+    private func currentCommandServer() -> LibboxCommandServer? {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return commandServer
+    }
+
     private func startService(_ payload: Payload) throws {
-        guard let commandServer else {
+        stateLock.lock()
+        let isStopping = stopping
+        let server = commandServer
+        stateLock.unlock()
+        if isStopping {
+            throw fail("tunnel is stopping")
+        }
+        guard let server else {
             throw fail("command server not started")
         }
         stopEngine()
         do {
-            try commandServer.startOrReloadService(payload.config, options: LibboxOverrideOptions())
+            try server.startOrReloadService(payload.config, options: LibboxOverrideOptions())
         } catch {
             throw fail("start service: \(error.localizedDescription)")
         }
         clearLastError()
+        stateLock.lock()
+        let cancelled = stopping
+        stateLock.unlock()
+        if cancelled {
+            return
+        }
         if !payload.engine.isEmpty {
             var engineError: NSError?
             MelsicoreStartEngine(payload.engine, &engineError)
@@ -276,25 +312,50 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 // so report but do not tear the VPN down.
                 writeMessage("(packet-tunnel) start engine: \(engineError.localizedDescription)")
             } else {
-                engineRunning = true
+                stateLock.lock()
+                if stopping {
+                    stateLock.unlock()
+                    MelsicoreStopEngine()
+                } else {
+                    engineRunning = true
+                    stateLock.unlock()
+                }
             }
         }
     }
 
     func stopEngine() {
-        if engineRunning {
+        stateLock.lock()
+        let wasRunning = engineRunning
+        engineRunning = false
+        stateLock.unlock()
+        if wasRunning {
             MelsicoreStopEngine()
-            engineRunning = false
         }
     }
 
     func stopService() {
         do {
-            try commandServer?.closeService()
+            try currentCommandServer()?.closeService()
         } catch {
             writeMessage("(packet-tunnel) stop service: \(error.localizedDescription)")
         }
         platformInterface.reset()
+    }
+
+    func handleServiceStop() {
+        stateLock.lock()
+        stopping = true
+        stateLock.unlock()
+        stopHealthMonitor()
+        stopEngine()
+        stopService()
+        stateLock.lock()
+        let server = commandServer
+        commandServer = nil
+        stateLock.unlock()
+        server?.close()
+        cancelTunnelWithError(nil)
     }
 
     /// Called by libbox (CommandServerHandler.ServiceReload) when a client asks
@@ -346,7 +407,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     func writeMessage(_ message: String) {
         os_log("%{public}@", log: Self.log, type: .default, message)
-        commandServer?.writeMessage(4, message: message) // 4 = info (sing log.Level)
+        currentCommandServer()?.writeMessage(4, message: message) // 4 = info (sing log.Level)
     }
 
     private func fail(_ message: String) -> NSError {

@@ -13,6 +13,8 @@ import os.log
 final class MelsiPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, LibboxCommandServerHandlerProtocol {
     private unowned let tunnel: PacketTunnelProvider
     private var networkSettings: NEPacketTunnelNetworkSettings?
+    private let stateLock = NSLock()
+    private let monitorQueue = DispatchQueue(label: "app.melsi.PacketTunnel.networkMonitor")
     private var nwMonitor: NWPathMonitor?
     private var lastNetworkPath: String?
 
@@ -21,10 +23,13 @@ final class MelsiPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, L
     }
 
     func reset() {
-        networkSettings = nil
-        nwMonitor?.cancel()
+        stateLock.lock()
+        let monitor = nwMonitor
         nwMonitor = nil
         lastNetworkPath = nil
+        networkSettings = nil
+        stateLock.unlock()
+        monitor?.cancel()
     }
 
     private static func error(_ message: String) -> NSError {
@@ -183,10 +188,6 @@ final class MelsiPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, L
         throw Self.error("not implemented")
     }
 
-    func useProcFS() -> Bool {
-        false
-    }
-
     func writeLog(_ message: String?) {
         guard let message else {
             return
@@ -201,26 +202,34 @@ final class MelsiPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, L
             return
         }
         let monitor = NWPathMonitor()
+        stateLock.lock()
+        let previous = nwMonitor
         nwMonitor = monitor
+        lastNetworkPath = nil
+        stateLock.unlock()
+        previous?.cancel()
         let semaphore = DispatchSemaphore(value: 0)
-        monitor.pathUpdateHandler = { path in
-            self.onUpdateDefaultInterface(listener, path)
+        monitor.pathUpdateHandler = { [weak self] path in
+            self?.onUpdateDefaultInterface(listener, path)
             semaphore.signal()
-            monitor.pathUpdateHandler = { path in
-                self.onUpdateDefaultInterface(listener, path)
+            monitor.pathUpdateHandler = { [weak self] path in
+                self?.onUpdateDefaultInterface(listener, path)
             }
         }
-        monitor.start(queue: DispatchQueue.global())
+        monitor.start(queue: monitorQueue)
         semaphore.wait()
     }
 
     private func onUpdateDefaultInterface(_ listener: LibboxInterfaceUpdateListenerProtocol, _ path: Network.NWPath) {
         let networkPath = describeNetworkPath(path)
         listener.updateNetworkPath(networkPath)
+        stateLock.lock()
         if networkPath == lastNetworkPath {
+            stateLock.unlock()
             return
         }
         lastNetworkPath = networkPath
+        stateLock.unlock()
         guard path.status != .unsatisfied, let defaultInterface = path.availableInterfaces.first else {
             listener.updateDefaultInterface("", interfaceIndex: -1, isExpensive: false, isConstrained: false)
             return
@@ -262,16 +271,22 @@ final class MelsiPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, L
     }
 
     func closeDefaultInterfaceMonitor(_: LibboxInterfaceUpdateListenerProtocol?) throws {
-        nwMonitor?.cancel()
+        stateLock.lock()
+        let monitor = nwMonitor
         nwMonitor = nil
         lastNetworkPath = nil
+        stateLock.unlock()
+        monitor?.cancel()
     }
 
     func getInterfaces() throws -> LibboxNetworkInterfaceIteratorProtocol {
-        guard let nwMonitor else {
+        stateLock.lock()
+        let monitor = nwMonitor
+        stateLock.unlock()
+        guard let monitor else {
             throw Self.error("NWPathMonitor not started")
         }
-        let path = nwMonitor.currentPath
+        let path = monitor.currentPath
         if path.status == .unsatisfied {
             return NetworkInterfaceArray([])
         }
@@ -408,8 +423,7 @@ final class MelsiPlatformInterface: NSObject, LibboxPlatformInterfaceProtocol, L
     // MARK: - CommandServerHandler
 
     func serviceStop() throws {
-        tunnel.stopEngine()
-        tunnel.stopService()
+        tunnel.handleServiceStop()
     }
 
     func serviceReload() throws {

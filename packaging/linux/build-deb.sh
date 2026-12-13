@@ -46,26 +46,39 @@ chmod 0755 "$pkg/opt/melsi/melsi"
 ln -s /opt/melsi/melsi "$pkg/usr/bin/melsi"
 
 # .desktop: prefer the app's own file, otherwise generate one.
-desktop_src="$root/app/linux/packaging/melsi.desktop"
+icon_name="melsi"
+desktop_src="$root/app/linux/packaging/app.melsi.desktop"
 if [[ -f "$desktop_src" ]]; then
-  install -m 0644 "$desktop_src" "$pkg/usr/share/applications/melsi.desktop"
+  install -m 0644 "$desktop_src" "$pkg/usr/share/applications/app.melsi.desktop"
+  icon_name="app.melsi"
+elif [[ -f "$root/app/linux/packaging/melsi.desktop" ]]; then
+  install -m 0644 "$root/app/linux/packaging/melsi.desktop" "$pkg/usr/share/applications/melsi.desktop"
 else
   install -m 0644 "$here/melsi.desktop" "$pkg/usr/share/applications/melsi.desktop"
 fi
 
-# Icon: first existing candidate wins.
-icon=""
-for c in \
-  "$root/app/linux/packaging/melsi.png" \
-  "$root/app/assets/icon/icon.png" \
-  "$root/app/assets/icon.png" \
-  "$root/app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png"; do
-  if [[ -f "$c" ]]; then icon="$c"; break; fi
-done
-if [[ -n "$icon" ]]; then
-  install -m 0644 "$icon" "$pkg/usr/share/icons/hicolor/256x256/apps/melsi.png"
+# Icons: copy the full hicolor theme when matching app.melsi, else fallback 256x256.
+if [[ "$icon_name" == "app.melsi" && -d "$root/app/linux/packaging/icons/hicolor" ]]; then
+  while IFS= read -r -d '' src_icon; do
+    rel_icon="${src_icon#"$root/app/linux/packaging/icons/hicolor/"}"
+    install -d "$pkg/usr/share/icons/hicolor/$(dirname "$rel_icon")"
+    install -m 0644 "$src_icon" "$pkg/usr/share/icons/hicolor/$rel_icon"
+  done < <(find "$root/app/linux/packaging/icons/hicolor" -type f -name 'app.melsi.png' -print0)
 else
-  echo "warning: no icon found" >&2
+  icon=""
+  for c in \
+    "$root/app/linux/packaging/app.melsi.png" \
+    "$root/app/linux/packaging/melsi.png" \
+    "$root/app/assets/icon/icon.png" \
+    "$root/app/assets/icon.png" \
+    "$root/app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_256.png"; do
+    if [[ -f "$c" ]]; then icon="$c"; break; fi
+  done
+  if [[ -n "$icon" ]]; then
+    install -m 0644 "$icon" "$pkg/usr/share/icons/hicolor/256x256/apps/${icon_name}.png"
+  else
+    echo "warning: no icon found" >&2
+  fi
 fi
 
 cat > "$pkg/usr/share/doc/melsi/copyright" <<'COPY'
@@ -118,6 +131,7 @@ cat > "$pkg/DEBIAN/prerm" <<'PRERM'
 set -e
 if [ "$1" = "remove" ] || [ "$1" = "upgrade" ]; then
   pkill -x melsi-core 2>/dev/null || true
+  pkill -f '/opt/melsi/xray' 2>/dev/null || true
 fi
 exit 0
 PRERM

@@ -32,6 +32,7 @@
 #define AppName "Melsi"
 #define AppExe "melsi.exe"
 #define CoreExe "melsi-core.exe"
+#define XrayExe "xray.exe"
 #define AppPublisher "Melsi"
 #define AppUrl "https://github.com/zondaxxx/melsi"
 
@@ -108,9 +109,6 @@ Root: HKA; Subkey: "Software\Classes\hiddify\shell\open\command"; ValueType: str
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
-[UninstallDelete]
-Type: files; Name: "{app}\melsi-core.pid"
-
 [Code]
 function CheckMelsiStopped: String;
 var
@@ -124,7 +122,7 @@ begin
     { Check the UI too: it can reconnect the detached core. Do not restrict
       this to the installer account, since elevation may use another user. }
     Processes := Services.ExecQuery(
-      'SELECT Name FROM Win32_Process WHERE Name = ''{#CoreExe}'' OR Name = ''{#AppExe}''');
+      'SELECT Name FROM Win32_Process WHERE Name = ''{#CoreExe}'' OR Name = ''{#XrayExe}'' OR Name = ''{#AppExe}''');
     if Processes.Count > 0 then
       Result := CustomMessage('MelsiMustStop');
   except

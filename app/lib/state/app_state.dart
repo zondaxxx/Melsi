@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../core/app_version.dart';
 import '../core/config_builder.dart';
 import '../core/country.dart';
 import '../core/link_parser.dart';
@@ -235,7 +236,8 @@ class AppState extends ChangeNotifier {
     if (j != null) _fromJson(j);
     loaded = true;
     notifyListeners();
-    unawaited(_prepareBundledRuleSets());
+    _ruleSetPrep = _prepareBundledRuleSets();
+    unawaited(_ruleSetPrep);
 
     _vpnSub = vpn.states.listen(_onVpnState, onError: (Object _) {});
     unawaited(_attach());
@@ -634,18 +636,23 @@ class AppState extends ChangeNotifier {
         if (parsed.length == 1 && name == null) return _addManual(parsed);
         final sub = Subscription(
           id: _newId(),
-          name: name ?? '${settings.locale == 'en' ? 'Import' : 'Импорт'} ${subscriptions.length + 1}',
+          name: name ?? '${_isEnglish ? 'Import' : 'Импорт'} ${subscriptions.length + 1}',
           updatedAt: DateTime.now(),
         );
         final ns = LinkParser.parseContent(content, subscriptionId: sub.id);
         _prepareNodes(ns);
+        final added = _dedupe(ns, nodes.map((e) => e.id).toSet());
+        if (added.isEmpty) {
+          notice('notice.alreadyAdded', kind: NoticeKind.info);
+          return 0;
+        }
         subscriptions.add(sub);
-        nodes.addAll(_dedupe(ns));
-        selectedNodeId ??= ns.firstOrNull?.id;
+        nodes.addAll(added);
+        selectedNodeId ??= added.first.id;
         _markConfigChanged();
         _changed();
-        notice('notice.imported', kind: NoticeKind.success, args: {'n': '${ns.length}'});
-        return ns.length;
+        notice('notice.imported', kind: NoticeKind.success, args: {'n': '${added.length}'});
+        return added.length;
     }
   }
 
@@ -669,8 +676,11 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  List<ProxyNode> _dedupe(List<ProxyNode> ns) {
-    final seen = <String>{};
+  bool get _isEnglish =>
+      (settings.locale ?? PlatformDispatcher.instance.locale.languageCode) == 'en';
+
+  List<ProxyNode> _dedupe(List<ProxyNode> ns, [Set<String>? exclude]) {
+    final seen = <String>{...?exclude};
     return ns.where((n) => seen.add(n.id)).toList();
   }
 
@@ -682,7 +692,7 @@ class AppState extends ChangeNotifier {
     }
     final sub = Subscription(
       id: _newId(),
-      name: name ?? Uri.tryParse(url)?.host ?? 'Subscription',
+      name: name ?? Uri.tryParse(url)?.host ?? (_isEnglish ? 'Subscription' : 'Подписка'),
       url: url,
     );
     subscriptions.add(sub);
@@ -721,7 +731,7 @@ class AppState extends ChangeNotifier {
       final wasSelected = nodeById(selectedNodeId)?.subscriptionId == id;
       final oldIds = nodesOf(id).map((n) => n.id).toSet();
       nodes.removeWhere((n) => n.subscriptionId == id);
-      nodes.addAll(_dedupe(r.nodes));
+      nodes.addAll(_dedupe(r.nodes, nodes.map((e) => e.id).toSet()));
       if (!userNamed && r.title != null && r.title!.trim().isNotEmpty) {
         sub.name = r.title!.trim();
       }
@@ -1208,6 +1218,7 @@ class AppState extends ChangeNotifier {
   // ============================================================ connect
 
   Future<BuiltConfig> _build(RuntimeEndpoints endpoints) async {
+    if (enableNetwork) await _ruleSetPrep;
     return ConfigBuilder.build(
       nodes: nodes,
       selectedNodeId: selectedNode?.id,
@@ -1241,17 +1252,28 @@ class AppState extends ChangeNotifier {
   /// `initial_path`. Stays null on iOS: the extension can't read the app's
   /// container, so it relies on downloads there.
   String? _ruleSetDir;
+  Future<void>? _ruleSetPrep;
 
   Future<void> _prepareBundledRuleSets() async {
     if (Platform.isIOS) return;
     try {
       final dir = Directory('${await store.cacheDir()}/rulesets');
       await dir.create(recursive: true);
+      final stampFile = File('${dir.path}/ruleset_version.txt');
+      final currentStamp = kAppVersion;
+      final stale = !(await stampFile.exists()) ||
+          (await stampFile.readAsString()).trim() != currentStamp;
       for (final tag in ConfigBuilder.bundledRuleSets) {
         final file = File('${dir.path}/$tag.srs');
-        if (await file.exists()) continue;
+        if (!stale && await file.exists() && await file.length() > 0) continue;
         final data = await rootBundle.load('assets/rulesets/$tag.srs');
-        await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
+        await file.writeAsBytes(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          flush: true,
+        );
+      }
+      if (stale) {
+        await stampFile.writeAsString(currentStamp, flush: true);
       }
       _ruleSetDir = dir.path;
     } catch (e) {

@@ -76,7 +76,7 @@ class DeepLinkImport extends SubscriptionUrlInput {
       case 'sing-box':
         if (u.host == 'import-remote-profile') {
           url = u.queryParameters['url'];
-          name = u.fragment.isEmpty ? u.queryParameters['name'] : Uri.decodeComponent(u.fragment);
+          name = u.fragment.isEmpty ? u.queryParameters['name'] : _tryDecodeComponent(u.fragment);
         }
       case 'clash' || 'clashmeta' || 'mihomo':
         if (u.host == 'install-config') {
@@ -89,13 +89,21 @@ class DeepLinkImport extends SubscriptionUrlInput {
           var rest = idx >= 0 ? s.substring(idx + 7) : '';
           final hash = rest.lastIndexOf('#');
           if (hash > 0) {
-            name = Uri.decodeComponent(rest.substring(hash + 1));
+            name = _tryDecodeComponent(rest.substring(hash + 1));
             rest = rest.substring(0, hash);
           }
-          url = Uri.decodeComponent(rest);
+          url = _tryDecodeComponent(rest);
         }
     }
     if (url == null || url.isEmpty) return null;
     return DeepLinkImport(url, name: (name?.isEmpty ?? true) ? null : name);
+  }
+
+  static String _tryDecodeComponent(String s) {
+    try {
+      return Uri.decodeComponent(s);
+    } catch (_) {
+      return s;
+    }
   }
 }

@@ -364,4 +364,38 @@ void main() {
     expect(DayTotal.keyOf(DateTime(2026, 1, 9, 23, 59)), '2026-01-09');
     expect(DayTotal.dateOf('2026-01-09'), DateTime(2026, 1, 9));
   });
+
+  testWidgets('stopping past 5s does not double-count and backup reload resets absent range', (tester) async {
+    final vpn = FakeVpn();
+    final clock = FakeClock(DateTime(2026, 10, 1, 12));
+    final state = testState(vpn: vpn);
+    await state.load();
+    final f = testFeatures(state, clock: clock.call);
+    await f.init();
+    await tester.pumpWidget(const SizedBox());
+
+    await _connect(tester, state);
+    state.traffic.setTotals(ConnectionsSnapshot(
+      uploadTotal: 2 * _mb,
+      downloadTotal: 5 * _mb,
+      count: 1,
+    ));
+    // Slow stop (> 5s sampler interval) must not double-count lastUpTotal/lastDownTotal.
+    vpn.delay = const Duration(seconds: 6);
+    state.disconnect();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(state.connected, isFalse);
+    expect(f.stats.sessions, hasLength(1));
+    expect(f.stats.sessions.single.up, 2 * _mb);
+    expect(f.stats.sessions.single.down, 5 * _mb);
+
+    // Reloading a backup without a stats range resets preferredRange to 30.
+    f.stats.setRange(90);
+    expect(f.stats.preferredRange, 90);
+    state.replaceFromJson({'version': 1, 'nodes': const [], 'subscriptions': const []});
+    await f.reloadAll();
+    expect(f.stats.preferredRange, 30);
+    f.dispose();
+  });
 }

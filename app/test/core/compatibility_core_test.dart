@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:melsi/core/compatibility_core.dart';
 import 'package:melsi/core/link_parser.dart';
 import 'package:melsi/core/models.dart';
+import 'package:melsi/core/xray_config.dart';
 
 import 'config_builder_test.dart' show buildJson, outboundByTag;
 import 'samples.dart';
@@ -262,5 +263,30 @@ void main() {
     expect(outbound['type'], 'xray');
     expect(outbound['detour'], isNotNull);
     expect(outbound['tcp_fast_open'], isNull);
+  });
+
+  test('non-REALITY XHTTP with session-table uses Mihomo without crashing ConfigBuilder', () {
+    final node = LinkParser.parseLink(
+      'vless://11111111-1111-1111-1111-111111111111@edge.example.com:443'
+      '?type=xhttp&security=tls&sni=edge.example.com&mode=auto'
+      '&extra=${Uri.encodeComponent(jsonEncode({'sessionTable': 'Alphabet', 'sessionLength': '16-32'}))}',
+    )!;
+    expect(CompatibilityCore.needsMihomo(node.outbound), isTrue);
+    expect(CompatibilityCore.needsXray(node.outbound), isFalse);
+    final config = buildJson(nodes: [node], selected: node.id);
+    expect(outboundByTag(config, node.name)['type'], 'mihomo');
+  });
+
+  test('Trojan Clash proxy emits sni; Shadowsocks plugins and Hy2 obfs stay native', () {
+    final trojan = LinkParser.parseLink(kSampleLinks['trojan_ws']!)!;
+    final trojanClash = CompatibilityCore.clashProxy(trojan.outbound)!;
+    expect(trojanClash['sni'], isNotEmpty);
+
+    final ssPlugin = LinkParser.parseLink(kSampleLinks['ss_obfs']!)!;
+    expect(CompatibilityCore.clashProxy(ssPlugin.outbound), isNull);
+    expect(XrayConfig.outbound(ssPlugin, 'ss'), isNull);
+
+    final hy2Obfs = LinkParser.parseLink(kSampleLinks['hysteria2_hopping']!)!;
+    expect(CompatibilityCore.clashProxy(hy2Obfs.outbound), isNull);
   });
 }

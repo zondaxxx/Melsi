@@ -136,7 +136,7 @@ func (e *Engine) handleSelect(w http.ResponseWriter, r *http.Request, g *Group) 
 		writeError(w, http.StatusBadRequest, `expected {"tag":"..."}`)
 		return
 	}
-	ctx, cancel := e.runCtx(r.Context())
+	ctx, cancel := e.lifeCtx(r.Context())
 	defer cancel()
 	if err := g.Select(ctx, body.Tag); err != nil {
 		status := http.StatusBadGateway

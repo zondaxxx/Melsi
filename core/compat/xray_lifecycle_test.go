@@ -69,3 +69,54 @@ func TestXrayXHTTPSharedConnectionLifecycle(t *testing.T) {
 	_ = live.Close()
 	xrayPayloadRoundTrip(t, out, destination)
 }
+
+func TestXrayDialCancelAfterReturnPreservesLiveConnections(t *testing.T) {
+	port, publicKey := xrayRealityServer(t, "tcp")
+	out := xrayRealityClient(t, port, publicKey, "tcp", "firefox").(*XrayOutbound)
+
+	tcpDest := xrayEchoServer(t)
+	tcpDialCtx, cancelTCPDial := context.WithCancel(context.Background())
+	tcpConn, err := out.DialContext(tcpDialCtx, "tcp", tcpDest)
+	if err != nil {
+		cancelTCPDial()
+		t.Fatal(err)
+	}
+	cancelTCPDial()
+	_ = tcpConn.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := tcpConn.Write([]byte("survive-cancel")); err != nil {
+		t.Fatalf("TCP write failed after dial ctx cancel: %v", err)
+	}
+	reply := make([]byte, len("survive-cancel"))
+	if _, err := io.ReadFull(tcpConn, reply); err != nil || string(reply) != "survive-cancel" {
+		t.Fatalf("TCP read failed after dial ctx cancel: %q, %v", reply, err)
+	}
+
+	udpDest := xrayUDPEchoServer(t)
+	udpDialCtx, cancelUDPDial := context.WithCancel(context.Background())
+	udpConn, err := out.ListenPacket(udpDialCtx, udpDest)
+	if err != nil {
+		cancelUDPDial()
+		t.Fatal(err)
+	}
+	cancelUDPDial()
+	_ = udpConn.SetDeadline(time.Now().Add(3 * time.Second))
+	udpAddr := net.UDPAddrFromAddrPort(udpDest.AddrPort())
+	if _, err := udpConn.WriteTo([]byte("udp-survive"), udpAddr); err != nil {
+		t.Fatalf("UDP write failed after dial ctx cancel: %v", err)
+	}
+	buf := make([]byte, 64)
+	n, _, err := udpConn.ReadFrom(buf)
+	if err != nil || string(buf[:n]) != "udp-survive" {
+		t.Fatalf("UDP read failed after dial ctx cancel: %q, %v", buf[:n], err)
+	}
+
+	_ = out.Close()
+	_ = tcpConn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := tcpConn.Read(reply); err == nil {
+		t.Fatal("expected TCP connection to close with outbound")
+	}
+	_ = udpConn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, _, err := udpConn.ReadFrom(buf); err == nil {
+		t.Fatal("expected UDP connection to close with outbound")
+	}
+}

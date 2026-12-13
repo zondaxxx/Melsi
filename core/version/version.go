@@ -15,7 +15,7 @@ var Melsi = "0.1.0"
 
 // singBoxFallback is used when neither ldflags nor build info carry a version
 // (e.g. `go test`).
-const singBoxFallback = "1.14.2"
+const singBoxFallback = "1.14.8"
 
 var singBox = sync.OnceValue(func() string {
 	if C.Version != "" && C.Version != "unknown" {

@@ -79,6 +79,11 @@ class ClashApi {
     late StreamController<Map<String, dynamic>> ctrl;
     http.Client? client;
     StreamSubscription<String>? sub;
+    void closeClient() {
+      client?.close();
+      client = null;
+    }
+
     ctrl = StreamController<Map<String, dynamic>>(
       onListen: () async {
         client = http.Client();
@@ -86,8 +91,11 @@ class ClashApi {
           final req = http.Request('GET', _u(path, q))..headers.addAll(_h);
           final res = await client!.send(req);
           if (res.statusCode != 200) {
-            ctrl.addError(Exception('HTTP ${res.statusCode}'));
-            await ctrl.close();
+            closeClient();
+            if (!ctrl.isClosed) {
+              ctrl.addError(Exception('HTTP ${res.statusCode}'));
+              await ctrl.close();
+            }
             return;
           }
           sub = res.stream
@@ -95,15 +103,22 @@ class ClashApi {
               .transform(const LineSplitter())
               .listen(
                 (line) {
-                  if (line.trim().isEmpty) return;
+                  if (line.trim().isEmpty || ctrl.isClosed) return;
                   try {
                     ctrl.add((jsonDecode(line) as Map).cast<String, dynamic>());
                   } catch (_) {}
                 },
-                onError: ctrl.addError,
-                onDone: ctrl.close,
+                onError: (Object error, StackTrace stack) {
+                  closeClient();
+                  if (!ctrl.isClosed) ctrl.addError(error, stack);
+                },
+                onDone: () {
+                  closeClient();
+                  if (!ctrl.isClosed) unawaited(ctrl.close());
+                },
               );
         } catch (e) {
+          closeClient();
           if (!ctrl.isClosed) {
             ctrl.addError(e);
             await ctrl.close();
@@ -112,7 +127,7 @@ class ClashApi {
       },
       onCancel: () async {
         await sub?.cancel();
-        client?.close();
+        closeClient();
       },
     );
     return ctrl.stream;

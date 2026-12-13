@@ -37,10 +37,11 @@ SCRIPT = <<~'SH'
     cp -f "${DIST}/melsi-core-darwin-$(uname -m | sed 's/x86_64/amd64/')" "${DEST}"
   else
     echo "warning: melsi-core not found in ${DIST} (run scripts/build-core.sh); the app will not be able to connect."
-    exit 0
   fi
-  chmod 755 "${DEST}"
-  xattr -c "${DEST}" 2>/dev/null || true
+  if [ -f "${DEST}" ]; then
+    chmod 755 "${DEST}"
+    xattr -c "${DEST}" 2>/dev/null || true
+  fi
   XRAY="${DEST_DIR}/xray"
   if [ -f "${DIST}/xray-darwin-universal" ]; then
     cp -f "${DIST}/xray-darwin-universal" "${XRAY}"
@@ -60,7 +61,9 @@ SCRIPT = <<~'SH'
   fi
   # Sign nested binaries with the app's identity when signing is enabled.
   if [ "${CODE_SIGNING_ALLOWED}" = "YES" ] && [ -n "${EXPANDED_CODE_SIGN_IDENTITY}" ]; then
-    codesign --force --options runtime --timestamp=none --sign "${EXPANDED_CODE_SIGN_IDENTITY}" "${DEST}" || echo "warning: codesign melsi-core failed"
+    if [ -f "${DEST}" ]; then
+      codesign --force --options runtime --timestamp=none --sign "${EXPANDED_CODE_SIGN_IDENTITY}" "${DEST}" || echo "warning: codesign melsi-core failed"
+    fi
     if [ -f "${XRAY}" ]; then
       codesign --force --options runtime --timestamp=none --sign "${EXPANDED_CODE_SIGN_IDENTITY}" "${XRAY}" || echo "warning: codesign xray failed"
     fi

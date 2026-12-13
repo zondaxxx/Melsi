@@ -117,6 +117,7 @@ class DayBarsPainter extends CustomPainter {
       )..layout();
       final x = ((i + 0.5) * slot - tp.width / 2).clamp(0.0, math.max(0.0, size.width - tp.width)).toDouble();
       tp.paint(canvas, Offset(x, plotH + 2));
+      tp.dispose();
     });
   }
 

@@ -72,10 +72,19 @@ class StatsService extends FeatureService {
 
   @override
   Future<void> load() async {
+    preferredRange = 30;
     _closed.clear();
     _days.clear();
     final j = app.sectionOf(sectionName);
     if (j != null) _read(j);
+    final rec = _current;
+    if (rec != null) {
+      final t = now();
+      _foldInterval(rec.start, t, rec.up, rec.down);
+      _foldedUp = rec.up;
+      _foldedDown = rec.down;
+      _foldedAt = t;
+    }
     if (!_listening) {
       // The app notifies before it runs its status hooks, and it is the only
       // place `applying` changes: listening to it catches a re-apply that
@@ -203,9 +212,14 @@ class StatsService extends FeatureService {
     }
     switch (status) {
       case VpnStatus.connected:
-        // Back after a seamless restart: the counters run again from zero
-        // (the baseline was reset when the final totals were counted).
-        _finalCounted = false;
+        // Back after a seamless restart or recovery: the counters run again
+        // from zero (the baseline was reset when the final totals were counted).
+        if (_finalCounted) {
+          _baseUp = app.traffic.upTotal;
+          _baseDown = app.traffic.downTotal;
+          _finalCounted = false;
+        }
+        _sampler ??= Timer.periodic(sampleEvery, (_) => _tick());
       case VpnStatus.stopped || VpnStatus.error:
         if (!_finalCounted) {
           // The monitor reset itself before telling anyone; its "last"
@@ -216,8 +230,24 @@ class StatsService extends FeatureService {
           _finalCounted = true;
         }
         if (!app.applying) _close(now());
-      case VpnStatus.connecting || VpnStatus.stopping:
-        break;
+      case VpnStatus.stopping:
+        if (!_finalCounted) {
+          _account(app.traffic.lastUpTotal, app.traffic.lastDownTotal);
+          _baseUp = 0;
+          _baseDown = 0;
+          _finalCounted = true;
+        }
+        _stopSampler();
+      case VpnStatus.connecting:
+        if (app.vpnState.message == 'reconnecting') {
+          if (!_finalCounted) {
+            _account(app.traffic.lastUpTotal, app.traffic.lastDownTotal);
+            _baseUp = 0;
+            _baseDown = 0;
+            _finalCounted = true;
+          }
+          _stopSampler();
+        }
     }
   }
 

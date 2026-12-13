@@ -749,7 +749,7 @@ class ConfigBuilder {
             'selector': tagGame,
             'auto':
                 game.gameNodeId == null ||
-                !nodeTags.containsKey(game.gameNodeId),
+                !gameOrder.contains(nodeTags[game.gameNodeId]),
             if (game.gameNodeId != null &&
                 gameOrder.contains(nodeTags[game.gameNodeId]))
               'selected': nodeTags[game.gameNodeId],
@@ -888,8 +888,14 @@ class ConfigBuilder {
     }
     if (rest.startsWith('[')) {
       final end = rest.indexOf(']');
-      host = rest.substring(1, end);
-      if (rest.length > end + 2) port = int.tryParse(rest.substring(end + 2));
+      if (end <= 1) {
+        host = rest.substring(1);
+      } else {
+        host = rest.substring(1, end);
+        if (rest.length > end + 2 && rest[end + 1] == ':') {
+          port = int.tryParse(rest.substring(end + 2));
+        }
+      }
     } else if (':'.allMatches(rest).length == 1) {
       final ci = rest.indexOf(':');
       host = rest.substring(0, ci);

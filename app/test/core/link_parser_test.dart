@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:melsi/core/link_parser.dart';
 import 'package:melsi/core/models.dart';
+import 'package:melsi/state/import_input.dart';
 
 import 'samples.dart';
 
@@ -408,6 +409,34 @@ void main() {
     test('dedupes identical nodes', () {
       final l = kSampleLinks['tuic']!;
       expect(LinkParser.parseContent('$l\n$l'), hasLength(1));
+    });
+
+    test('tolerates malformed percent escapes in deep links and unclosed IPv6 in WG conf', () {
+      final dl = DeepLinkImport.parse('sing-box://import-remote-profile?url=https://example.com/sub#100%bad');
+      expect(dl?.url, 'https://example.com/sub');
+      expect(dl?.name, '100%BAd');
+      final dl2 = DeepLinkImport.parse('hiddify://import/https%3A%2F%2Fexample.com%2Fsub#100%zz');
+      expect(dl2?.url, 'https://example.com/sub');
+      expect(dl2?.name, '100%zz');
+
+      final badWg = '''
+[Interface]
+PrivateKey = $kWgPriv
+Address = 10.0.0.2/32
+[Peer]
+PublicKey = $kWgPub
+Endpoint = [2001:db8::1
+''';
+      expect(LinkParser.parseContent(badWg), isEmpty);
+
+      expect(
+        LinkParser.parseLink(
+          'vless://11111111-1111-1111-1111-111111111111@edge.example.com:443'
+          '?type=xhttp&security=reality&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+          '&extra=${Uri.encodeComponent(jsonEncode({'sessionTable': 'Alphabet'}))}',
+        ),
+        isNull,
+      );
     });
   });
 }

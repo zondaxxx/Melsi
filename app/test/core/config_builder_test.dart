@@ -875,5 +875,41 @@ void main() {
       }
       expect(i, greaterThan(0));
     }, skip: bin == null ? 'MELSI_CORE_BIN not set' : false);
+
+    test('Double VPN with pinned entry as gameNodeId keeps game auto-select enabled', () {
+      final nodes = allNodes().where((n) => !n.protocol.isEndpoint).take(3).toList();
+      final entry = nodes.first;
+      final built = ConfigBuilder.build(
+        nodes: nodes,
+        selectedNodeId: nodes[1].id,
+        routing: RoutingSettings(),
+        game: GameSettings(enabled: true, gameIds: {'cs2'}, gameNodeId: entry.id),
+        settings: AppSettings(),
+        platform: PlatformKind.macos,
+        endpoints: _endpoints,
+        cacheDir: '/tmp',
+        chain: ChainSettings(enabled: true, entryNodeId: entry.id),
+      );
+      expect(built.chainActive, isTrue);
+      final eng = jsonDecode(built.engine) as Map<String, dynamic>;
+      final gameGroup = (eng['groups'] as List).cast<Map<String, dynamic>>().firstWhere((g) => g['selector'] == 'game');
+      expect(gameGroup['auto'], isTrue);
+      expect(gameGroup.containsKey('selected'), isFalse);
+    });
+
+    test('unclosed IPv6 bracket in DNS settings does not throw RangeError', () {
+      final nodes = allNodes().take(1).toList();
+      final built = ConfigBuilder.build(
+        nodes: nodes,
+        selectedNodeId: nodes.single.id,
+        routing: RoutingSettings(),
+        game: GameSettings(),
+        settings: AppSettings(remoteDns: '[2606:4700', directDns: '[223.5.5.5'),
+        platform: PlatformKind.macos,
+        endpoints: _endpoints,
+        cacheDir: '/tmp',
+      );
+      expect(built.singBox, isNotEmpty);
+    });
   });
 }

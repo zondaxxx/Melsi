@@ -2,8 +2,16 @@ package compat_test
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"io"
+	"math/big"
 	"net"
 	"testing"
 	"time"
@@ -215,4 +223,100 @@ func TestAmneziaConstruction(test *testing.T) {
 		"ip":          "10.0.0.2", "udp": true,
 		"amnezia-wg-option": map[string]any{"jc": 4, "jmin": 40, "jmax": 70, "h1": "11-12", "h2": "21-22", "h3": "31-32", "h4": "41-42", "i1": "<r 32>"},
 	})
+}
+
+func TestPreserveSNIOnResolvedServer(test *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		test.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "edge.example.com"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		DNSNames:     []string{"edge.example.com"},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		test.Fatal(err)
+	}
+	cert, err := tls.X509KeyPair(
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+		func() []byte {
+			b, _ := x509.MarshalECPrivateKey(key)
+			return pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: b})
+		}(),
+	)
+	if err != nil {
+		test.Fatal(err)
+	}
+	var seenSNI string
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			seenSNI = hello.ServerName
+			return nil, nil
+		},
+	})
+	if err != nil {
+		test.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		conn, acceptErr := listener.Accept()
+		if acceptErr == nil {
+			_ = conn.(*tls.Conn).Handshake()
+			_ = conn.Close()
+		}
+	}()
+
+	ctx := box.Context(context.Background(), include.InboundRegistry(), compat.OutboundRegistry(), include.EndpointRegistry(), include.DNSTransportRegistry(), include.ServiceRegistry(), include.CertificateProviderRegistry())
+	cfg, _ := json.Marshal(map[string]any{
+		"log": map[string]any{"disabled": true},
+		"dns": map[string]any{
+			"servers": []any{
+				map[string]any{"type": "hosts", "tag": "dns-direct", "predefined": map[string]any{"edge.example.com": []string{"127.0.0.1"}}},
+			},
+			"final": "dns-direct",
+		},
+		"outbounds": []any{map[string]any{
+			"type":            "mihomo",
+			"tag":             "compat",
+			"domain_resolver": "dns-direct",
+			"proxy": map[string]any{
+				"type":             "trojan",
+				"server":           "edge.example.com",
+				"port":             listener.Addr().(*net.TCPAddr).Port,
+				"password":         "secret",
+				"skip-cert-verify": true,
+			},
+		}},
+		"route": map[string]any{"final": "compat"},
+	})
+	options, err := singjson.UnmarshalExtendedContext[option.Options](ctx, cfg)
+	if err != nil {
+		test.Fatal(err)
+	}
+	instance, err := box.New(box.Options{Context: ctx, Options: options})
+	if err != nil {
+		test.Fatal(err)
+	}
+	test.Cleanup(func() { _ = instance.Close() })
+	if err = instance.Start(); err != nil {
+		test.Fatal(err)
+	}
+	out, found := instance.Outbound().Outbound("compat")
+	if !found {
+		test.Fatal("compatibility outbound not registered")
+	}
+	dialCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, err := out.DialContext(dialCtx, "tcp", M.ParseSocksaddr("127.0.0.1:80"))
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if seenSNI != "edge.example.com" {
+		test.Fatalf("SNI lost when server domain resolved to IP: got %q (dial err: %v)", seenSNI, err)
+	}
 }

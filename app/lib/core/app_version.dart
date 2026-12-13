@@ -2,5 +2,5 @@
 /// CI supplies the release tag (or development commit) via --dart-define.
 const kAppVersion = String.fromEnvironment(
   'MELSI_VERSION',
-  defaultValue: '1.1.8',
+  defaultValue: '1.1.9',
 );

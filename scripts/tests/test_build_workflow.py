@@ -148,7 +148,7 @@ class WorkflowSelectionTests(unittest.TestCase):
         self.assertIn("needs: [core-test, android, ios, macos, windows, linux]", self.jobs["release"])
 
     def test_windows_keeps_pub_cache_without_sdk_cache(self):
-        flutter = self.jobs["windows"].split("uses: subosito/flutter-action@v2\n")[1].split("\n      - ")[0]
+        flutter = re.split(r"uses: subosito/flutter-action@\S+\n", self.jobs["windows"])[1].split("\n      - ")[0]
         self.assertIn("cache: false", flutter)
         self.assertIn("pub-cache: true", flutter)
 
@@ -163,7 +163,7 @@ class WorkflowSelectionTests(unittest.TestCase):
         )
 
     def test_gradle_cache_writes_on_internal_builds_but_not_fork_prs(self):
-        gradle = self.jobs["android"].split("uses: gradle/actions/setup-gradle@v4\n")[1].split("\n      - ")[0]
+        gradle = re.split(r"uses: gradle/actions/setup-gradle@\S+\n", self.jobs["android"])[1].split("\n      - ")[0]
         condition = re.search(r"cache-read-only: \$\{\{ (.+) \}\}", gradle)[1]
         condition = condition.replace("||", "or").replace("&&", "and")
         for event, source_repo, read_only in (

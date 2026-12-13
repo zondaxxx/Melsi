@@ -52,6 +52,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.ref.WeakReference
 import java.net.Inet6Address
 import java.net.InetSocketAddress
@@ -176,9 +178,18 @@ class MelsiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun onDestroy() {
         destroyed = true
         scope.cancel()
-        // Wait for an in-flight synchronous native start too: it may not have
-        // assigned commandServer yet when Android destroys this instance.
-        runBlocking(serial) { shutdown(null) }
+        // Wait briefly for an in-flight synchronous native start: it may not have
+        // assigned commandServer yet when Android destroys this instance, but
+        // bound main-thread waiting so teardown cannot trigger an ANR.
+        runBlocking {
+            val completed = withTimeoutOrNull(1500) {
+                withContext(serial) { shutdown(null) }
+            }
+            if (completed == null) {
+                Log.w(TAG, "onDestroy shutdown timed out")
+                CoroutineScope(SupervisorJob() + serial).launch { shutdown(null) }
+            }
+        }
         if (instance?.get() === this) instance = null
         super.onDestroy()
     }
@@ -210,7 +221,7 @@ class MelsiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 it.start()
                 commandServer = it
             }
-            if (running) MelsiEngine.stop()
+            MelsiEngine.stop()
             server.startOrReloadService(profile.config, OverrideOptions())
             if (destroyed || !requests.mayStart(request)) {
                 if (!requests.wantsStart()) shutdown(null)
@@ -358,7 +369,7 @@ class MelsiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun usePlatformAutoDetectInterfaceControl(): Boolean = true
 
     override fun autoDetectInterfaceControl(fd: Int) {
-        protect(fd)
+        if (!protect(fd)) error("android: failed to protect socket fd=$fd")
     }
 
     override fun openTun(options: TunOptions): Int {
@@ -449,8 +460,6 @@ class MelsiVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         previous?.let { runCatching { it.close() } }
         return pfd.fd
     }
-
-    override fun useProcFS(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
 
     @SuppressLint("NewApi")
     override fun findConnectionOwner(

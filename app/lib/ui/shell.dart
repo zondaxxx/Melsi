@@ -398,6 +398,8 @@ class _SidebarStatus extends StatelessWidget {
     final c = context.c;
     final l = context.l;
     final s = state.displayStatus;
+    final recovering =
+        s == VpnStatus.connecting && state.vpnState.message == 'reconnecting';
     final color = switch (s) {
       VpnStatus.connected => c.success,
       VpnStatus.connecting || VpnStatus.stopping => c.warning,
@@ -415,7 +417,7 @@ class _SidebarStatus extends StatelessWidget {
               color: color, hollow: s == VpnStatus.stopped, active: s == VpnStatus.connected),
           const SizedBox(width: Space.s + 2),
           Expanded(
-            child: Text(l('status.${s.name}'),
+            child: Text(l(recovering ? 'status.reconnecting' : 'status.${s.name}'),
                 style: context.t.subhead.copyWith(fontWeight: FontWeight.w600)),
           ),
         ]),

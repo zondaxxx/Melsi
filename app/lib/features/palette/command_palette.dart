@@ -89,6 +89,10 @@ class _CommandPaletteState extends State<CommandPalette> {
 
     final scored = <(AppCommand, double)>[];
     for (final c in all) {
+      if (c.id.startsWith('fav.pick.')) {
+        final nodeId = c.id.substring('fav.pick.'.length);
+        if (f.commands.byId('node.$nodeId') != null) continue;
+      }
       final s = math.max(
         paletteScore(q, _ru(c.titleKey), c.keywords),
         paletteScore(q, _en(c.titleKey), c.keywords),

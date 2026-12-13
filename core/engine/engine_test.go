@@ -635,3 +635,22 @@ func TestClashClientSendsSecretAndEscapes(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestManualSelectWorksWhilePaused(t *testing.T) {
+	f := newFakeClash(t, testSecret)
+	e, _ := newTestEngine(t, f, []GroupConfig{group("proxy", ModeBalanced, true, "A", "B")}, Options{})
+	if err := e.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = e.Close() }()
+	e.Pause()
+	srv := httptest.NewServer(e.Handler())
+	defer srv.Close()
+	c := apiClient{t, srv.URL}
+	code, body := c.do("POST", "/groups/proxy/select", testSecret, map[string]string{"tag": "B"})
+	var gs GroupStatus
+	_ = json.Unmarshal(body, &gs)
+	if code != 200 || gs.Current != "B" || gs.Auto || f.current("proxy") != "B" {
+		t.Fatalf("select while paused failed: code=%d body=%s", code, body)
+	}
+}

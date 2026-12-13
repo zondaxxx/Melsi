@@ -14,7 +14,7 @@ import '../../state/commands.dart';
 import '../../state/feature_service.dart';
 import '../../ui/screens/logs_screen.dart';
 import '../../ui/shell.dart' show AppTab;
-import '../../ui/widgets/common.dart' show nodeTitle;
+import '../../ui/widgets/common.dart' show nodeTitle, shareOrigin;
 import '../../ui/widgets/format.dart';
 import '../../ui/widgets/dashboard_tools.dart' show showDisconnectTimer;
 import 'palette_shell.dart' show findShellNav;
@@ -339,7 +339,7 @@ class PaletteService extends FeatureService {
           icon: Icons.file_download_outlined,
           subtitle: l('settings.exportHint'),
           keywords: const ['export', 'config', 'json', 'sing-box', 'экспорт'],
-          run: (_) => _export(app),
+          run: (context) => _export(context, app),
         ),
         AppCommand(
           id: 'tools.logs',
@@ -373,7 +373,7 @@ class PaletteService extends FeatureService {
 
   /// Same flow as Settings › Export: share sheet on phones, a save dialog
   /// on desktop, the clipboard if the dialog is unavailable.
-  static Future<void> _export(AppState app) async {
+  static Future<void> _export(BuildContext context, AppState app) async {
     String json;
     try {
       json = await app.exportConfig();
@@ -383,10 +383,15 @@ class PaletteService extends FeatureService {
     }
     final bytes = Uint8List.fromList(utf8.encode(json));
     if (Platform.isAndroid || Platform.isIOS) {
-      await SharePlus.instance.share(ShareParams(
-        files: [XFile.fromData(bytes, name: 'melsi-config.json', mimeType: 'application/json')],
-        fileNameOverrides: const ['melsi-config.json'],
-      ));
+      try {
+        await SharePlus.instance.share(ShareParams(
+          files: [XFile.fromData(bytes, name: 'melsi-config.json', mimeType: 'application/json')],
+          fileNameOverrides: const ['melsi-config.json'],
+          sharePositionOrigin: context.mounted ? shareOrigin(context) : const Rect.fromLTWH(0, 0, 1, 1),
+        ));
+      } catch (e) {
+        app.notice('notice.exportFailed', kind: NoticeKind.error, detail: '$e');
+      }
       return;
     }
     try {
